@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start -p 4200",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:browser": "node tests/e2e.mjs",
     "db:migrate": "tsx --conditions=react-server --env-file=.env.local src/db/migrate.ts",
     "db:seed": "tsx --conditions=react-server --env-file=.env.local src/db/seed.ts",
     "db:generate": "drizzle-kit generate",
@@ -38,9 +41,17 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2",
+    "eslint": "^9",
+    "eslint-config-next": "^16.5.3",
+    "@vitest/coverage-v8": "^5.1.2"
   },
   "engines": {
     "node": "22.x"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.28.0"
+    }
   }
 }

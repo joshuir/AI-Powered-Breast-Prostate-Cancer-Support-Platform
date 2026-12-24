@@ -71,7 +71,7 @@ Files are in `.github`. Every action is locked to an exact version and gets only
 | File | When | Does |
 | --- | --- | --- |
 | `workflows/ci.yml` | Every pull request and `main` | Types, lint, package check, database tests, build, browser walk |
-| `workflows/security.yml` | Every pull request, `main` and Mondays | CodeQL scan, and a check on newly added packages |
+| `workflows/security.yml` | Every pull request, `main` and Mondays | CodeQL scan of the code and of the automation itself |
 | `workflows/release.yml` | When a tag such as `v0.2.0` is pushed | Runs the checks, then publishes a release with notes |
 | `workflows/live-check.yml` | Mondays | Opens the live public pages |
 | `dependabot.yml` | Monthly | Opens pull requests for package updates |

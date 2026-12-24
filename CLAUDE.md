@@ -18,7 +18,24 @@ Phase 1 is built and tested. A test version is on Vercel. Until a database is co
 
 ## Stack
 
-Next.js 16 (one app, clear modules), React 19, TypeScript, Tailwind 4, PostgreSQL 16, Drizzle, Zod. Tests: Vitest with a real database, and Playwright.
+Next.js 16 (one app, clear modules), React 19, TypeScript, Tailwind 4, PostgreSQL 16, Drizzle, Zod. Tests: Vitest with a real database, and Playwright. Code checks: TypeScript and ESLint.
+
+## Working rules
+
+These apply to people and to every AI tool. `AGENTS.md` and `.github/copilot-instructions.md` only point here.
+
+1. Read the code you are about to change, and keep what already works. Do not replace a working part without writing the reason under Decisions
+2. Never push to `main`. It updates the live site. Make a branch (`feat/`, `fix/`, `docs/`, `chore/`) and open a pull request
+3. Before a pull request, run `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`
+4. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), for example `fix: keep the menu open on small screens`
+5. Add every change to the change log below, in the same pull request. Add it to `CHANGELOG.md` too when users would notice it
+6. Check permission inside every server action, and use `canOpenRecord` for every medical record
+7. Validate all input with Zod. Never build SQL from text
+8. Change tables only through `src/db/schema.ts` and `npm run db:generate`. Never edit a migration that has already run
+9. Medical wording needs a source in `src/content/sources.ts` and a clinician's approval. Do not write medical facts from memory
+10. No symptoms, names or search words in addresses, logs or analytics
+11. Write in plain words. Do not invent facts, figures, reviews or partners
+12. To silence a lint rule, give the reason on the same line
 
 ## Run it
 
@@ -43,8 +60,25 @@ In development, emails are saved as text files in `.dev-mail`.
 ## Tests
 
 - `npm test`: needs a separate database, `platform_test`. **It is wiped on every run.** Set `DATABASE_URL` to change it
-- `node tests/e2e.mjs`: full walk in a browser. Needs an empty seeded database, the server running with `MAIL_MODE=file`, and `CHROME` set to a Chromium path
+- `npm run test:coverage`: the same tests, showing how much of the server code they reach (81% of lines on 24 December 2026)
+- `npm run test:browser`: full walk in a browser. Needs an empty seeded database, the server running with `MAIL_MODE=file`, and `CHROME` set to a Chromium path
 - `node tests/analytics.mjs`: shows exactly what Google would receive. Run it after the walk, with `GA_ID=G-TEST SITE_INDEXABLE=true`
+
+## Automation
+
+Files are in `.github`. Every action is locked to an exact version and gets only the access it needs.
+
+| File | When | Does |
+| --- | --- | --- |
+| `workflows/ci.yml` | Every pull request and `main` | Types, lint, package check, database tests, build, browser walk |
+| `workflows/security.yml` | Every pull request, `main` and Mondays | CodeQL scan, and a check on newly added packages |
+| `workflows/release.yml` | When a tag such as `v0.2.0` is pushed | Runs the checks, then publishes a release with notes |
+| `workflows/live-check.yml` | Mondays | Opens the live public pages |
+| `dependabot.yml` | Monthly | Opens pull requests for package updates |
+
+Vercel makes a preview for every branch. The checks need no secrets: every value they use is made up for that run.
+
+**To release:** move the "Unreleased" notes in `CHANGELOG.md` under a version, set the same version in `package.json`, merge, then push the tag.
 
 ## Folders
 
@@ -93,6 +127,8 @@ Everything else is a server action in `src/app/actions.ts`.
 | XSS, CSRF, SQL injection | Content policy with a fresh nonce, same-site cookies and origin checks, parameterised queries |
 | Privacy | No symptoms, searches or names in addresses or analytics |
 
+**Packages:** `overrides` in `package.json` replaces an old copy of esbuild that `drizzle-kit` still asks for. Remove it once `npm audit` is clean without it.
+
 Not in place yet: web application firewall, backups and restore test, monitoring, penetration test, encryption at rest (depends on the host), automatic data deletion.
 
 ## SEO and analytics
@@ -123,6 +159,8 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 
 ## Open tasks
 
+- Restrict or delete the old Google (Firebase) web key in Google Cloud. It is in the history of the GreenCare code
+- Turn on the GitHub settings: protect `main`, Dependabot alerts, private vulnerability reports
 - Choose the final name. Change it in `src/content/brand.ts` and `src/app/icon.svg`
 - Connect a Neon database in Vercel, with the two secrets, to open accounts
 - Connect email sending (Resend) with a verified domain
@@ -133,6 +171,13 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 - Connect Search Console with `GOOGLE_SITE_VERIFICATION`
 
 ## Change log
+
+### 24 December 2026: repository standards
+
+- Automatic checks, security scan, releases, weekly live check and monthly package updates
+- ESLint added. Ten findings fixed without changing how the site behaves
+- Vitest 3 to 5 and a newer esbuild. Known weaknesses in packages went from 7 to 0
+- New README with diagrams, licence notice (all rights reserved), `CHANGELOG.md`, `AGENTS.md` and Copilot instructions
 
 ### 24 December 2026: Phase 1
 

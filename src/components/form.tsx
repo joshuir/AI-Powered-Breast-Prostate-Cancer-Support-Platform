@@ -57,6 +57,7 @@ export function Codes({ action, children }: { action: Action; children: React.Re
       <h2 className="text-2xl">Save your recovery codes</h2>
       <p>If you lose your phone, each code signs you in once. Keep them somewhere safe. We cannot show them again.</p>
       <ul className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-box bg-mist p-5 font-mono">{state.codes.map((c) => <li key={c}>{c}</li>)}</ul>
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full load picks up the newly verified sign-in */}
       <a className="btn btn-main" href="/staff">I have saved them</a>
     </div>
   );

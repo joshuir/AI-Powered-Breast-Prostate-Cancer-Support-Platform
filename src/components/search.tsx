@@ -17,16 +17,16 @@ export function QuickSearch() {
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), router = useRouter(), id = useId();
   const [q, setQ] = useState(""), [hits, setHits] = useState<Hit[]>([]), [kinds, setKinds] = useState<Record<string, string>>({}), [on, setOn] = useState(-1);
   useEffect(() => {
-    if (q.trim().length < 2) { setHits([]); return; }
+    if (q.trim().length < 2) { const t = setTimeout(() => setHits([]), 0); return () => clearTimeout(t); }
     const c = new AbortController();
     const t = setTimeout(() => ask({ q, quick: true }, c.signal).then((r) => { setHits(r.hits ?? []); setKinds(r.kinds ?? {}); setOn(-1); }, () => {}), 160);
     return () => { clearTimeout(t); c.abort(); };
   }, [q]);
+  const show = () => { dialog.current?.showModal(); input.current?.focus(); }, hide = () => dialog.current?.close();
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) { e.preventDefault(); show(); } };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, []);
-  const show = () => { dialog.current?.showModal(); input.current?.focus(); }, hide = () => dialog.current?.close();
   const go = (url: string) => { hide(); router.push(url); };
   const all = () => { sessionStorage.setItem(KEY, q); dispatchEvent(new Event("search:run")); go("/search"); };
   return (

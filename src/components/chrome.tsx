@@ -33,6 +33,7 @@ declare global { interface Window { dataLayer?: unknown[] } }
  */
 export function Consent({ gaId, nonce }: { gaId?: string; nonce?: string }) {
   const [choice, setChoice] = useState<string | null>("loading"), path = usePathname(), loaded = useRef(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice exists only in the browser, so it is read after the first render
   useEffect(() => { setChoice(localStorage.getItem("analytics")); const reopen = () => setChoice(null); addEventListener("consent:open", reopen); return () => removeEventListener("consent:open", reopen); }, []);
   useEffect(() => {
     if (!gaId || choice !== "yes") return;

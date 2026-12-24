@@ -1,0 +1,78 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Types, lint, tests, build and browser walk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: platform
+          POSTGRES_PASSWORD: local_only
+          POSTGRES_DB: platform_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U platform -d platform_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Known weaknesses in packages
+        run: npm audit --audit-level=high
+      - name: Database tests with coverage
+        run: npm run test:coverage
+
+      # The walk needs its own empty database. Every value here is made up for this run only.
+      - name: Prepare the site for the browser walk
+        run: |
+          PGPASSWORD=local_only createdb -h localhost -U platform platform_walk
+          {
+            echo "DATABASE_URL=postgres://platform:local_only@localhost:5432/platform_walk"
+            echo "APP_ENCRYPTION_KEY=$(openssl rand -base64 32)"
+            echo "SETUP_TOKEN=$(openssl rand -hex 16)"
+            echo "APP_URL=http://localhost:4200"
+            echo "MAIL_MODE=file"
+          } > .env.local
+          npm run db:migrate
+          npm run db:seed
+      - run: npm run build
+      - name: Browser walk
+        run: |
+          npm run start > server.log 2>&1 &
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-connrefused --output /dev/null http://localhost:4200
+          CHROME="$(command -v google-chrome)" npm run test:browser
+      - name: Keep the pictures if the walk failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-walk
+          path: |
+            shots
+            server.log
+          if-no-files-found: ignore
+          retention-days: 7

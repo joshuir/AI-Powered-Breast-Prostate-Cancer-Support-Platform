@@ -5,7 +5,8 @@
 export type Facility = { id: string; name: string; kind: "Hospital" | "Clinic" | "Health centre"; lat: number; lng: number; km: number; phone?: string; website?: string; address?: string; ownership?: "Public" | "Private"; emergency: boolean; cancer: boolean; services: string[] };
 export type Place = { label: string; lat: number; lng: number };
 
-const OVERPASS = () => process.env.OVERPASS_URL ?? "https://overpass-api.de/api/interpreter";
+/** Public Overpass servers, tried in turn: any one can be busy or refuse a cloud address. */
+const OVERPASS = () => (process.env.OVERPASS_URL ? [process.env.OVERPASS_URL] : ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]);
 const NOMINATIM = () => process.env.NOMINATIM_URL ?? "https://nominatim.openstreetmap.org";
 const AGENT = "Anidaso cancer information site (hospital finder)";
 const cache = new Map<string, { at: number; data: unknown }>();
@@ -55,9 +56,14 @@ export async function nearby(lat: number, lng: number, radiusKm = 25): Promise<F
   try {
     const els = await cached(key, async () => {
       const q = `[out:json][timeout:20];(nwr["amenity"~"^(hospital|clinic)$"](around:${r},${lat},${lng});nwr["healthcare"~"^(hospital|clinic|centre)$"](around:${r},${lat},${lng}););out center tags 300;`;
-      const res = await fetch(OVERPASS(), { method: "POST", body: new URLSearchParams({ data: q }), headers: { "user-agent": AGENT, accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
-      if (!res.ok) throw new Error(`overpass ${res.status}`);
-      return ((await res.json()) as { elements: El[] }).elements;
+      for (const url of OVERPASS()) {
+        try {
+          const res = await fetch(url, { method: "POST", body: new URLSearchParams({ data: q }), headers: { "user-agent": AGENT, accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, signal: AbortSignal.timeout(15_000) });
+          if (res.ok) return ((await res.json()) as { elements: El[] }).elements;
+          console.warn("places: overpass answered", new URL(url).host, res.status); // never the location
+        } catch (e) { console.warn("places: overpass failed", new URL(url).host, (e as Error).name); }
+      }
+      throw new Error("no overpass server answered");
     });
     const seen = new Set<string>();
     return els.map((e) => toFacility(e, from)).filter((f): f is Facility => Boolean(f))
@@ -75,7 +81,7 @@ export async function geocode(q: string): Promise<Place[] | null> {
       const u = new URL("/search", NOMINATIM());
       u.search = new URLSearchParams({ q: text, format: "jsonv2", countrycodes: "gh", limit: "5", addressdetails: "0" }).toString();
       const res = await fetch(u, { headers: { "user-agent": AGENT, "accept-language": "en" }, signal: AbortSignal.timeout(10_000) });
-      if (!res.ok) throw new Error(`nominatim ${res.status}`);
+      if (!res.ok) { console.warn("places: nominatim answered", res.status); throw new Error(`nominatim ${res.status}`); }
       return ((await res.json()) as { display_name: string; lat: string; lon: string }[]).map((p) => ({ label: p.display_name, lat: Number(p.lat), lng: Number(p.lon) })).filter((p) => valid(p.lat, p.lng));
     });
   } catch { return null; }

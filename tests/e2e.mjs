@@ -182,7 +182,7 @@ await hp.goto(BASE + "/hospitals"); await hp.getByLabel("Or type a town, area or
 ok("typed place finds nearby hospitals with services", /Cancer care/.test(await hp.locator("main").innerText()) && /Emergency/.test(await hp.locator("main").innerText()));
 ok("directions open Google Maps", /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=/.test(await hp.getByRole("link", { name: /Directions to Test Teaching Hospital/ }).getAttribute("href")));
 await hp.getByRole("button", { name: "Cancer care" }).click(); ok("filter keeps cancer care only", !(await hp.getByText("Far Clinic").count()));
-await hp.getByRole("button", { name: "Use my location" }).click(); await hp.getByText(/within 25 km of your location/).waitFor(); ok("device location works", true);
+await hp.getByRole("button", { name: "Use my location" }).click(); await hp.getByText(/within 15 km of your location/).waitFor(); ok("device location works", true);
 await hp.screenshot({ path: `${OUT}/hospitals.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
 for (const w of [390, 320]) { await hp.setViewportSize({ width: w, height: 844 }); const ov = await hp.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 0) ok(`hospitals fits ${w}`, false, ov); }
 await hc.close();

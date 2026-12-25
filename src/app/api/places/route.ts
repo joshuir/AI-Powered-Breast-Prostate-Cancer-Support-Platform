@@ -1,3 +1,4 @@
+export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { clientIp } from "@/server/auth/current";
@@ -12,7 +13,8 @@ export async function POST(req: Request) {
   if (!(await allow(`places:${await clientIp()}`, 30, 10))) return NextResponse.json({ error: "Too many searches. Please wait a few minutes." }, { status: 429 });
   const b = Body.safeParse(await req.json().catch(() => null));
   if (!b.success) return NextResponse.json({ error: "Location not understood" }, { status: 400 });
-  const list = await nearby(b.data.lat, b.data.lng, b.data.radius);
+  // Try the requested area, then a smaller one if the map servers are too busy for it
+  const list = (await nearby(b.data.lat, b.data.lng, b.data.radius)) ?? (await nearby(b.data.lat, b.data.lng, 8));
   if (!list) return NextResponse.json({ error: "The map service did not answer. Please try again, or call 112 in an emergency." }, { status: 502 });
   return NextResponse.json({ facilities: list }, { headers: { "cache-control": "no-store" } });
 }

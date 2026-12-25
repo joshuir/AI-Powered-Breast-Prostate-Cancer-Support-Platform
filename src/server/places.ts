@@ -55,10 +55,11 @@ export async function nearby(lat: number, lng: number, radiusKm = 25): Promise<F
   const key = `n:${lat.toFixed(2)},${lng.toFixed(2)},${r}`;
   try {
     const els = await cached(key, async () => {
-      const q = `[out:json][timeout:20];(nwr["amenity"~"^(hospital|clinic)$"](around:${r},${lat},${lng});nwr["healthcare"~"^(hospital|clinic|centre)$"](around:${r},${lat},${lng}););out center tags 300;`;
+      // One light query: the area filter first, hospitals and clinics only. Heavy queries time out on public servers.
+      const q = `[out:json][timeout:15];nwr(around:${r},${lat},${lng})["amenity"~"^(hospital|clinic)$"];out center tags 150;`;
       for (const url of OVERPASS()) {
         try {
-          const res = await fetch(url, { method: "POST", body: new URLSearchParams({ data: q }), headers: { "user-agent": AGENT, accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, signal: AbortSignal.timeout(15_000) });
+          const res = await fetch(url, { method: "POST", body: new URLSearchParams({ data: q }), headers: { "user-agent": AGENT, accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, signal: AbortSignal.timeout(12_000) });
           if (res.ok) return ((await res.json()) as { elements: El[] }).elements;
           console.warn("places: overpass answered", new URL(url).host, res.status); // never the location
         } catch (e) { console.warn("places: overpass failed", new URL(url).host, (e as Error).name); }

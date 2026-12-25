@@ -25,7 +25,7 @@ export function HospitalFinder({ centres }: { centres: Centre[] }) {
 
   const load = async (h: Here) => {
     setHere(h); setFocus(undefined); setPlaces(undefined); setError(""); setBusy("search");
-    try { setList((await post<{ facilities: Facility[] }>("/api/places", { lat: h.lat, lng: h.lng, radius: 25 })).facilities); }
+    try { setList((await post<{ facilities: Facility[] }>("/api/places", { lat: h.lat, lng: h.lng, radius: 15 })).facilities); }
     catch (e) { setList(undefined); setError((e as Error).message); }
     finally { setBusy(null); status.current?.focus(); }
   };
@@ -64,7 +64,7 @@ export function HospitalFinder({ centres }: { centres: Centre[] }) {
       {error && <p role="alert" className="rounded-box bg-alert-tint p-4 font-semibold text-alert">{error}</p>}
       {places && <fieldset className="rounded-box bg-mist p-5"><legend className="sr-only">Which place did you mean?</legend><p className="mb-3 font-semibold">Which place did you mean?</p><ul className="space-y-2">{places.map((p) => <li key={`${p.lat},${p.lng}`}><button type="button" onClick={() => load(p)} className="flex min-h-11 w-full items-center gap-3 rounded-ctl bg-paper px-4 text-left hover:ring-1 hover:ring-deep"><MapPin className="size-5 shrink-0 text-brand" aria-hidden /><span className="line-clamp-2">{p.label}</span></button></li>)}</ul></fieldset>}
 
-      <p ref={status} tabIndex={-1} aria-live="polite" className="font-semibold outline-none">{busy === "search" ? "Finding places…" : list ? `${list.length ? `${list.length} places within 25 km of ${here?.label}` : `No hospitals or clinics are mapped within 25 km of ${here?.label}`}.` : ""}</p>
+      <p ref={status} tabIndex={-1} aria-live="polite" className="font-semibold outline-none">{busy === "search" ? "Finding places…" : list ? `${list.length ? `${list.length} places within 15 km of ${here?.label}` : `No hospitals or clinics are mapped within 15 km of ${here?.label}`}.` : ""}</p>
 
       {list && <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="min-w-0">

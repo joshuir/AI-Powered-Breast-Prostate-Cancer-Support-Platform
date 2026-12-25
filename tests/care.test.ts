@@ -47,6 +47,64 @@ describe("symptom check safety rules", () => {
   });
 });
 
+describe("guideline match and limits", () => {
+  it("calls a guideline-level urgent pattern a strong match, and never a percentage", () => {
+    const r = decide(ask({ age: 58, menopause: true, symptoms: [{ id: "postmeno_bleeding", duration: "days", worse: false }], story: "bleeding" }));
+    expect(r.confidence.level).toBe("strong");
+    expect(JSON.stringify(r.confidence)).not.toMatch(/%|percent|chance of having/i);
+  });
+  it("shows no match when nothing is reported, and always lists limits and the guidelines", () => {
+    const r = decide(ask({}));
+    expect(r.confidence.level).toBe("none");
+    expect(r.limitations.join(" ")).toMatch(/Only a qualified doctor/);
+    expect(r.cite).toEqual(expect.arrayContaining(["nice-ng12", "who-early-diagnosis"]));
+  });
+  it("lowers confidence when key answers are missing", () => {
+    const full = decide(ask({ age: 60, sex: "male", symptoms: [{ id: "urine_blood", duration: "days", worse: false }], story: "blood in urine" }));
+    const thin = decide(ask({ age: 60, sex: "not_said", symptoms: [{ id: "urine_blood", duration: "days", worse: false }], story: "" }));
+    expect(["strong", "moderate", "limited"].indexOf(thin.confidence.level)).toBeGreaterThanOrEqual(["strong", "moderate", "limited"].indexOf(full.confidence.level));
+  });
+});
+
+describe("hospital finder", () => {
+  let server: Server, hits = 0;
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      hits++; let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => {
+        res.setHeader("content-type", "application/json");
+        if (req.url?.startsWith("/search")) return res.end(JSON.stringify([{ display_name: "Ho, Volta Region, Ghana", lat: "6.6008", lon: "0.4713" }]));
+        res.end(JSON.stringify({ elements: [
+          { type: "node", id: 1, lat: 5.61, lon: -0.19, tags: { amenity: "hospital", name: "Test Teaching Hospital", emergency: "yes", "operator:type": "government", phone: "+233 30 000 0000", "healthcare:speciality": "oncology;general" } },
+          { type: "way", id: 2, center: { lat: 5.70, lon: -0.20 }, tags: { amenity: "clinic", name: "Far Clinic", "operator:type": "private" } },
+          { type: "node", id: 3, lat: 5.605, lon: -0.188, tags: { amenity: "clinic" } },
+          { type: "node", id: 4, lat: 5.6051, lon: -0.1881, tags: { amenity: "clinic", name: "test teaching hospital" } },
+        ] }));
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    process.env.OVERPASS_URL = `${base}/api/interpreter`; process.env.NOMINATIM_URL = base;
+  });
+  afterAll(() => { server.close(); delete process.env.OVERPASS_URL; delete process.env.NOMINATIM_URL; });
+  it("lists named places nearest first, with services, and drops duplicates and unnamed ones", async () => {
+    const { nearby } = await import("@/server/places");
+    const l = (await nearby(5.6037, -0.187))!;
+    expect(l.map((f) => f.name)).toEqual(["Test Teaching Hospital", "Far Clinic"]);
+    expect(l[0]).toMatchObject({ ownership: "Public", emergency: true, cancer: true, kind: "Hospital" });
+    expect(l[0].services).toEqual(expect.arrayContaining(["Cancer care", "Emergency"]));
+    expect(l[1].km).toBeGreaterThan(l[0].km);
+  });
+  it("caches the same area instead of asking again", async () => {
+    const { nearby } = await import("@/server/places");
+    const before = hits; await nearby(5.6037, -0.187); expect(hits).toBe(before);
+  });
+  it("finds a typed place in Ghana and refuses nonsense coordinates", async () => {
+    const { geocode, nearby } = await import("@/server/places");
+    expect((await geocode("Ho"))![0]).toMatchObject({ lat: 6.6008, lng: 0.4713 });
+    expect(await nearby(200, 0)).toBeNull();
+  });
+});
+
 describe("AI explanations", () => {
   it("spots wording that would diagnose, give odds or promise outcomes", () => {
     for (const t of ["You have cancer.", "There is a 70% chance this is cancer", "You definitely do not have cancer", "This is breast cancer"]) expect(unsafe(t), t).toBe(true);

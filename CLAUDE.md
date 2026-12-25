@@ -1,17 +1,17 @@
 # Cancer care platform (working name: Anidaso)
 
-The central record for this project. Record every change, decision and open task here. Never put keys, passwords or patient information in it. Last updated 25 December 2026.
+The central record for this project. Record every change, decision and open task here. Never put keys, passwords or patient information in it. Last updated 25 December 2026 (second update).
 
 ## Status
 
-Phases 1 to 5 are built and tested: Knowledge Centre for 30 cancers, a cancer search engine, the symptom check, patient and clinic dashboards, and appointments. A test version is on Vercel. Until a database is connected it shows the public pages, search and the symptom check (nothing saved), and accounts, booking and forms stay closed. Use made-up data only.
+Phases 1 to 5 are built and tested: Knowledge Centre for 30 cancers, a cancer search engine, the symptom check, patient and clinic dashboards, scan sharing with doctor feedback, a hospital finder, and appointments. A test version is on Vercel. Until a database is connected it shows the public pages, search and the symptom check (nothing saved), and accounts, booking and forms stay closed. Use made-up data only.
 
 | Phase | State |
 | --- | --- |
 | 1 Foundation: design, public site, sign-in, database, permissions, SEO, search, analytics | Built and tested |
 | 2 Knowledge Centre (30 cancers, 4 explainers, 193-word dictionary) and cancer search | Built and tested |
 | 3 Symptom check: fixed safety rules, OpenAI explanations, doctor review | Built and tested. Rules wait for clinical approval. Chatbot not started |
-| 4 Patient and clinic dashboards, documents (PDF, images, DICOM files), notes, follow-ups | Built and tested. No DICOM viewer yet |
+| 4 Patient and clinic dashboards, health profile, scans and documents with doctor feedback and image marks, notes, follow-ups | Built and tested. No DICOM viewer yet |
 | 5 Specialist directory, booking, reschedule, cancel, reminders, notifications | Built and tested. Video calls use a link the doctor adds; messaging not started |
 | 6 Full CMS | Started: staff, content approval, contact messages, insights, activity log |
 | 7 Safety, privacy and security assessment, launch | Not started |
@@ -45,7 +45,7 @@ In development, emails are saved as text files in `.dev-mail`.
 ## Tests
 
 - `npm test`: needs a separate database, `platform_test`. **It is wiped on every run.** Set `DATABASE_URL` to change it. `tests/care.test.ts` covers the safety rules, AI answer filtering (with a stand-in AI server), booking and search
-- `node tests/e2e.mjs`: full walk in a browser, including a doctor joining, a symptom check, booking, upload, notes, review, reschedule and cancel. Needs an empty seeded database, the server running with `MAIL_MODE=file`, and `CHROME` set to a Chromium path. Run it against `npm run build && npx next start -p 4200`; the dev server can run out of memory on the full walk
+- `node tests/e2e.mjs`: full walk in a browser, including a doctor joining, a symptom check, booking, scan upload and marked review, health profile and consent withdrawal, the hospital finder, notes, reschedule and cancel. Start the site with `OVERPASS_URL=http://127.0.0.1:4301/api/interpreter NOMINATIM_URL=http://127.0.0.1:4301` so it uses the walk's stand-in map server. Needs an empty seeded database, the server running with `MAIL_MODE=file`, and `CHROME` set to a Chromium path. Run it against `npm run build && npx next start -p 4200`; the dev server can run out of memory on the full walk
 - `node tests/analytics.mjs`: shows exactly what Google would receive. Run it after the walk, with `GA_ID=G-TEST SITE_INDEXABLE=true`
 
 ## Folders
@@ -62,7 +62,8 @@ In development, emails are saved as text files in `.dev-mail`.
 | `src/app/care-actions.ts` | Care, booking, documents, notes and clinic actions. Each one checks permission itself |
 | `src/app/(app)/clinic` | Doctor dashboard: patients, records, reviews, schedule, public profile |
 | `src/server/assess/` | Symptom check rules, AI explanation and saving |
-| `src/proxy.ts` | Security policy, no caching or indexing of private pages |
+| `src/app/(site)/hospitals` | Hospital finder |
+| `src/proxy.ts` | Security policy, no caching or indexing of private pages. Google Maps frames are allowed only on `/hospitals` |
 
 ## How the new parts work
 
@@ -73,11 +74,18 @@ In development, emails are saved as text files in `.dev-mail`.
 - **Booking** (`src/server/booking.ts`): doctors set weekly hours at `/clinic/schedule`. Slots open from two hours ahead to four weeks. The database refuses two confirmed bookings at the same time. Accra time is treated as UTC (no daylight saving)
 - **Reminders**: Vercel Cron calls `/api/cron/reminders` at 07:00 daily (`vercel.json`). It needs `CRON_SECRET` and refuses without it
 - **Notifications**: in the account, and by email when Resend is set up. They never contain clinical details
+- **Guideline match** (`engine.ts`): every result shows how closely the answers match referral rules (strong, moderate, limited, none), lowered one step when key answers are missing, plus a fixed list of limits and "a doctor must confirm". It is never a percentage. The rules cite NICE NG12 and the WHO Guide to cancer early diagnosis (`nice-ng12`, `who-early-diagnosis`)
+- **AI disclaimer**: `src/components/disclaimer.tsx` holds the exact wording the owner asked for: "AI can make mistakes. Predictions are not medical diagnoses and should not replace professional medical advice." It is on the symptom check, every saved result and `/how-it-works`. Do not shorten it
+- **Hospital finder** (`/hospitals`, `src/server/places.ts`, `src/content/centres.ts`): device location or a typed place (Nominatim, Ghana only) finds hospitals and clinics within 25 km from OpenStreetMap (Overpass), with distance, ownership, emergency and cancer-care tags, phone, website and Google Maps directions. A keyless Google Maps frame shows the area. The location goes through our server once and is never stored. A fixed list shows Ghana's three radiotherapy centres and regional teaching hospitals; their distances are to the town. `OVERPASS_URL` and `NOMINATIM_URL` can point elsewhere (tests use a stand-in)
+- **Health profile** (`src/content/records.ts`, `/account/profile`): symptoms, history, diagnoses, treatments, medicines, allergies, family history, test results and lifestyle, all optional free text, sealed in `profiles.health`. Needs the health-data consent (given at sign-up); withdrawing it deletes the profile. Saving tells the care team
+- **Scans and documents**: kinds include MRI, CT, PET, ultrasound, X-ray, mammogram, pathology, biopsy and lab results, with date and body area. Images and PDFs open in the page (`?view=1`, sandboxed); DICOM downloads. Doctors review at `/clinic/documents/[id]`, tapping the image to place numbered, labelled marks; feedback and marks are sealed in `document_reviews` and the patient is told
+- **Patient record for doctors** (`/clinic/patients/[id]`): demographics, allergy alert, health profile, symptom checks, scans with review status, consultations, notes and follow-ups. `care_assignments.last_viewed_at` drives "changed since you last opened this record"
+- **Booking**: three steps (how, when, confirm) with "next available" and times grouped by part of day. The directory shows each doctor's next open time, qualifications and experience
 - **Hero**: `src/components/hero-field.tsx`, a canvas of cells under a moving lens. It holds still for reduced motion and pauses off screen
 
 ## Database
 
-`users`, `sessions`, `recovery_codes`, `auth_tokens`, `rate_limits`, `audit_log`, `specialties`, `specialty_items`, `sources`, `topics`, `topic_sources`, `glossary`, `faqs`, `practitioners`, `care_assignments`, `consents`, `contact_messages`, `search_documents`, `daily_counts`, `articles`, `article_sources`, `profiles`, `assessments`, `documents`, `clinical_notes`, `follow_ups`, `notifications`, `availability`, `appointments`. Full definitions are in `src/db/schema.ts`.
+`users`, `sessions`, `recovery_codes`, `auth_tokens`, `rate_limits`, `audit_log`, `specialties`, `specialty_items`, `sources`, `topics`, `topic_sources`, `glossary`, `faqs`, `practitioners`, `care_assignments`, `consents`, `contact_messages`, `search_documents`, `daily_counts`, `articles`, `article_sources`, `profiles`, `assessments`, `documents`, `clinical_notes`, `follow_ups`, `notifications`, `availability`, `appointments`, `document_reviews`. Migration `0003_profiles_scans` added the health profile, document dates and body areas, doctor qualifications, experience and affiliations, and `last_viewed_at`. Full definitions are in `src/db/schema.ts`.
 
 To add a cancer type, add an entry to `SPECIALTIES` and a colour theme in `globals.css`. Pages, menus and search follow from the data.
 
@@ -88,7 +96,9 @@ To add a cancer type, add an entry to `SPECIALTIES` and a colour theme in `globa
 | `POST /api/search` | Search and autocomplete, limited to what the person may see |
 | `POST /api/assessment` | Runs a symptom check. Same-site only, 12 an hour per address |
 | `GET /api/cron/reminders` | Daily reminders. Needs `Authorization: Bearer CRON_SECRET` |
-| `GET /account/documents/[id]` | Downloads a document for its patient or an allowed clinician. Staff downloads are logged |
+| `GET /account/documents/[id]` | Downloads a document for its patient or an allowed clinician; `?view=1` shows images and PDFs in the page. Staff access is logged |
+| `POST /api/places` | Nearby facilities for a location. Same-site only, 30 per 10 minutes. Nothing stored |
+| `POST /api/geocode` | Finds a typed place in Ghana. Same-site only, 30 per 10 minutes |
 | `GET /account/data` | A person's own information as a file, with their opened health record for patients |
 | `/sitemap.xml`, `/robots.txt` | For search engines |
 
@@ -147,6 +157,10 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 | A "Cancer care (all types)" area for assignments outside breast and prostate | Kept as a draft so it does not appear as a public centre |
 | Release straight to the live site | Owner's choice, 25 December 2026 |
 | Video calls use a link the doctor adds | No video provider chosen yet |
+| Confidence is shown as a guideline match, not a probability | A questionnaire cannot measure the chance of cancer; showing a number would mislead |
+| Hospital data from OpenStreetMap, maps and directions from Google Maps without a key | No paid key needed. Add a Google Places key later for richer details |
+| Health-data consent is taken at sign-up and again only after it is withdrawn | Keeps the form short while consent stays explicit and reversible |
+| Removed the numbers from the four assessment steps on the home page | Owner's request, 25 December 2026 |
 
 ## Open tasks
 
@@ -160,9 +174,23 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 - Add `OPENAI_API_KEY` and `CRON_SECRET` in Vercel
 - Choose a video provider; add secure messaging and a DICOM viewer
 - Add records and appointments to staff search
+- A clinician to check the cancer centre list in `src/content/centres.ts`, and add phone numbers once confirmed
+- Consider a Google Places key for opening hours and photos in the hospital finder
 - Connect Search Console with `GOOGLE_SITE_VERIFICATION`
 
 ## Change log
+
+### 25 December 2026 (second update): refinements
+
+- Breast and prostate centre cards now separate, equal-height cards
+- Step numbers removed from the four assessment steps; icons instead
+- AI disclaimer (exact wording) on the symptom check, results and how-it-works; guideline match, limits and doctor confirmation on every result; NICE NG12 and WHO early diagnosis guide added as sources
+- Hospital finder at `/hospitals` with device location, typed places, filters, directions and Ghana's cancer centres
+- Scan sharing: imaging and report types, scan date and body area, in-page viewing, doctor feedback with numbered image marks, notifications both ways
+- Health profile with consent and withdrawal; doctor qualifications, experience, affiliations and registration shown publicly
+- Simpler three-step booking with next available time
+- Fuller patient record for doctors with allergy alert and "changed since you last opened"
+- 55 database tests and the full browser walk (55 checks) pass
 
 ### 25 December 2026: Knowledge Centre, search, symptom check, dashboards, booking, new hero
 

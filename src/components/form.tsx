@@ -5,13 +5,14 @@ import type { FormState } from "@/app/actions";
 const Ctx = createContext<{ state: FormState; pending: boolean }>({ state: {}, pending: false });
 type Action = (s: FormState, f: FormData) => Promise<FormState>;
 
-export function Form({ action, children, done, className = "space-y-5" }: { action: Action; children: React.ReactNode; done?: React.ReactNode; className?: string }) {
+export function Form({ action, children, done, onDone, className = "space-y-5" }: { action: Action; children: React.ReactNode; done?: React.ReactNode; onDone?: () => void; className?: string }) {
   const [state, run, pending] = useActionState(action, {});
   const ref = useRef<HTMLFormElement>(null), end = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (state.ok && onDone) { ref.current?.reset(); onDone(); }
     if (state.ok && done) end.current?.focus();
     else (ref.current?.querySelector('[aria-invalid="true"]') as HTMLElement | null)?.focus();
-  }, [state, done]);
+  }, [state, done]); // eslint-disable-line react-hooks/exhaustive-deps -- onDone is called once per result
   if (state.ok && done) return <div ref={end} tabIndex={-1} role="status" className="outline-none">{done}</div>;
   return (
     <Ctx.Provider value={{ state, pending }}>

@@ -51,5 +51,7 @@ SOURCES.push(
   who("who-tobacco", "tobacco", "Tobacco and nicotine: fact sheet"), who("who-alcohol", "alcohol", "Alcohol: fact sheet"), who("who-obesity", "obesity-and-overweight", "Obesity and overweight: fact sheet"), who("who-uv", "ultraviolet-radiation", "Ultraviolet radiation: fact sheet"),
   who("who-oral", "oral-health", "Oral health: fact sheet"), who("who-palliative", "palliative-care", "Palliative care: fact sheet"), who("who-hiv", "hiv-aids", "HIV and AIDS: fact sheet"),
   { key: "iarc-burden", organisation: "International Agency for Research on Cancer", title: "Global cancer burden growing, amidst mounting need for services", url: "https://www.iarc.who.int/news-events/global-cancer-burden-growing-amidst-mounting-need-for-services/", published: "1 February 2024", checked: NEW },
+  { key: "nice-ng12", organisation: "National Institute for Health and Care Excellence (NICE)", title: "Suspected cancer: recognition and referral (NG12)", url: "https://www.nice.org.uk/guidance/ng12", published: "June 2015, with later updates", checked: NEW },
+  { key: "who-early-diagnosis", organisation: "World Health Organization", title: "Guide to cancer early diagnosis", url: "https://www.who.int/publications/i/item/9789241511940", published: "16 February 2017", checked: NEW },
   { key: "iarc-gco", organisation: "International Agency for Research on Cancer", title: "Global Cancer Observatory: Cancer Today", url: "https://gco.iarc.who.int/today", published: null, checked: NEW },
 );

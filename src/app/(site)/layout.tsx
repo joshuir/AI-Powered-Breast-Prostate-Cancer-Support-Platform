@@ -11,10 +11,10 @@ import { getSpecialties } from "@/server/content";
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const [s, specs, h] = await Promise.all([current(), getSpecialties(), headers()]);
   const mine = s ? (isStaff(s.user.role) ? "/staff" : "/account") : null, ga = process.env.GA_ID || undefined;
-  const links: [string, string][] = [["Cancer types", "/knowledge"], ["Dictionary", "/dictionary"], ["Symptom check", "/assessment"], ["Specialists", "/specialists"], ["How it works", "/how-it-works"]];
+  const links: [string, string][] = [["Cancer types", "/knowledge"], ["Dictionary", "/dictionary"], ["Symptom check", "/assessment"], ["Specialists", "/specialists"], ["Hospitals", "/hospitals"], ["How it works", "/how-it-works"]];
   const foot: [string, [string, string][]][] = [
     ["Health information", [["Knowledge Centre", "/knowledge"], ["Cancer dictionary", "/dictionary"], ...specs.map((x): [string, string] => [x.centreName, `/${x.slug}`]), ["All resources", "/resources"], ["Search", "/search"]]],
-    ["Care", [["Symptom check", "/assessment"], ["Find a specialist", "/specialists"], ["My account", "/account"]]],
+    ["Care", [["Symptom check", "/assessment"], ["Find a specialist", "/specialists"], ["Find a hospital", "/hospitals"], ["My account", "/account"]]],
     ["Platform", [["About", "/about"], ["How AI assessment works", "/how-it-works"], ["For professionals", "/professionals"], ["Contact", "/contact"]]],
     ["Your protection", [["Clinical safety", "/safety"], ["Privacy", "/privacy"], ["Terms", "/terms"]]],
   ];

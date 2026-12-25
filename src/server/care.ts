@@ -1,11 +1,12 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
 import { db } from "@/db";
-import { appointments, assessments, careAssignments, clinicalNotes, documents, followUps, notifications, practitioners, profiles, specialties, users } from "@/db/schema";
+import { appointments, assessments, careAssignments, clinicalNotes, documents, documentReviews, followUps, notifications, practitioners, profiles, specialties, users } from "@/db/schema";
 import { open } from "./auth/crypto";
 import { canOpenRecord } from "./records";
 import type { Role } from "./permissions";
 import { namesOf } from "./booking";
+import { HealthSchema, type Health } from "@/content/records";
 
 type Actor = { id: string; name: string; role: Role };
 const safeOpen = (s: string) => { try { return open(s); } catch { return ""; } };
@@ -17,22 +18,28 @@ export async function record(patientId: string, opts: { forPatient: boolean }) {
     db.select().from(profiles).where(eq(profiles.userId, patientId)),
     db.select().from(appointments).where(eq(appointments.patientId, patientId)).orderBy(desc(appointments.startsAt)),
     db.select({ id: assessments.id, urgency: assessments.urgency, mode: assessments.mode, createdAt: assessments.createdAt, reviewedAt: assessments.reviewedAt, reviewedBy: assessments.reviewedBy }).from(assessments).where(eq(assessments.patientId, patientId)).orderBy(desc(assessments.createdAt)),
-    db.select({ id: documents.id, kind: documents.kind, name: documents.name, mime: documents.mime, size: documents.size, note: documents.note, uploadedBy: documents.uploadedBy, createdAt: documents.createdAt }).from(documents).where(eq(documents.patientId, patientId)).orderBy(desc(documents.createdAt)),
+    db.select({ id: documents.id, kind: documents.kind, name: documents.name, mime: documents.mime, size: documents.size, note: documents.note, uploadedBy: documents.uploadedBy, createdAt: documents.createdAt, studyDate: documents.studyDate, bodyPart: documents.bodyPart }).from(documents).where(eq(documents.patientId, patientId)).orderBy(desc(documents.createdAt)),
     db.select().from(clinicalNotes).where(opts.forPatient ? and(eq(clinicalNotes.patientId, patientId), eq(clinicalNotes.shared, true)) : eq(clinicalNotes.patientId, patientId)).orderBy(desc(clinicalNotes.createdAt)),
     db.select().from(followUps).where(eq(followUps.patientId, patientId)).orderBy(asc(followUps.dueOn)),
     db.select({ id: careAssignments.id, practitionerId: careAssignments.practitionerId, startedAt: careAssignments.startedAt, specialty: specialties.name, profession: practitioners.profession }).from(careAssignments).innerJoin(specialties, eq(specialties.id, careAssignments.specialtyId)).leftJoin(practitioners, eq(practitioners.userId, careAssignments.practitionerId)).where(and(eq(careAssignments.patientId, patientId), isNull(careAssignments.endedAt))),
   ]);
-  const names = await namesOf([...appts.map((a) => a.practitionerId), ...notes.map((n) => n.authorId), ...care.map((c) => c.practitionerId), ...docs.map((d) => d.uploadedBy), ...follow.map((f) => f.createdBy), ...assess.flatMap((a) => (a.reviewedBy ? [a.reviewedBy] : []))]);
+  const reviews = docs.length ? await db.select().from(documentReviews).where(inArray(documentReviews.documentId, docs.map((d) => d.id))).orderBy(asc(documentReviews.createdAt)) : [];
+  const names = await namesOf([...reviews.map((r) => r.authorId), ...appts.map((a) => a.practitionerId), ...notes.map((n) => n.authorId), ...care.map((c) => c.practitionerId), ...docs.map((d) => d.uploadedBy), ...follow.map((f) => f.createdBy), ...assess.flatMap((a) => (a.reviewedBy ? [a.reviewedBy] : []))]);
   return {
     patient, profile: profile ?? null, names,
     appointments: appts.map((a) => ({ ...a, reason: a.reason ? safeOpen(a.reason) : "" })),
-    assessments: assess, documents: docs,
+    health: profile?.health ? openHealth(profile.health) : null,
+    assessments: assess,
+    documents: docs.map((d) => ({ ...d, reviews: reviews.filter((r) => r.documentId === d.id).map((r) => ({ id: r.id, authorId: r.authorId, createdAt: r.createdAt, body: safeOpen(r.body), marks: r.marks ? (JSON.parse(safeOpen(r.marks) || "[]") as Mark[]) : [] })) })),
     notes: notes.map((n) => ({ ...n, body: safeOpen(n.body) })),
     followUps: follow, care,
   };
 }
 
 /** One saved assessment, opened only for its patient or a clinician allowed to see the record. */
+export type Mark = { x: number; y: number; label: string };
+function openHealth(sealed: string): Health | null { try { return HealthSchema.partial().parse(JSON.parse(safeOpen(sealed) || "{}")) as Health; } catch { return null; } }
+
 export async function readAssessment(id: string, actor: Actor) {
   const [row] = await db.select().from(assessments).where(eq(assessments.id, id));
   if (!row) return null;
@@ -71,4 +78,15 @@ export async function appointmentsFor(actor: Actor) {
   const rows = await db.select().from(appointments).where(or(eq(appointments.patientId, actor.id), eq(appointments.practitionerId, actor.id))).orderBy(desc(appointments.startsAt));
   const names = await namesOf(rows.flatMap((r) => [r.patientId, r.practitionerId]));
   return rows.map((r) => ({ ...r, reason: r.reason ? safeOpen(r.reason) : "", patient: names.get(r.patientId) ?? "", practitioner: names.get(r.practitionerId) ?? "" }));
+}
+
+/** One document's details and reviews (not the file), for its patient or an allowed clinician. */
+export async function readDocument(id: string, actor: Actor) {
+  const [d] = await db.select({ id: documents.id, patientId: documents.patientId, uploadedBy: documents.uploadedBy, kind: documents.kind, name: documents.name, mime: documents.mime, size: documents.size, note: documents.note, studyDate: documents.studyDate, bodyPart: documents.bodyPart, createdAt: documents.createdAt }).from(documents).where(eq(documents.id, id));
+  if (!d) return null;
+  const allowed = actor.role === "PATIENT" ? d.patientId === actor.id : await canOpenRecord(actor, d.patientId);
+  if (!allowed) return null;
+  const rows = await db.select().from(documentReviews).where(eq(documentReviews.documentId, id)).orderBy(desc(documentReviews.createdAt));
+  const names = await namesOf([d.uploadedBy, d.patientId, ...rows.map((r) => r.authorId)]);
+  return { doc: d, names, reviews: rows.map((r) => ({ id: r.id, authorId: r.authorId, createdAt: r.createdAt, body: safeOpen(r.body), marks: r.marks ? (JSON.parse(safeOpen(r.marks) || "[]") as Mark[]) : [] })) };
 }

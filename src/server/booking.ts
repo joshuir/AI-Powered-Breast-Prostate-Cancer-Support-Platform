@@ -15,9 +15,15 @@ export type Slot = { start: string; end: string; modes: ("VIRTUAL" | "IN_PERSON"
 
 /** Published, verified specialists, for the public directory. */
 export async function directory() {
-  return db.select({ id: users.id, name: users.name, title: practitioners.title, profession: practitioners.profession, bio: practitioners.bio, cancers: practitioners.cancers, languages: practitioners.languages, location: practitioners.location, virtual: practitioners.offersVirtual, inPerson: practitioners.offersInPerson })
+  return db.select({ id: users.id, name: users.name, title: practitioners.title, profession: practitioners.profession, bio: practitioners.bio, cancers: practitioners.cancers, languages: practitioners.languages, location: practitioners.location, virtual: practitioners.offersVirtual, inPerson: practitioners.offersInPerson, qualifications: practitioners.qualifications, experienceYears: practitioners.experienceYears, affiliations: practitioners.affiliations, registrationBody: practitioners.registrationBody, registrationNumber: practitioners.registrationNumber, verifiedAt: practitioners.verifiedAt })
     .from(practitioners).innerJoin(users, eq(users.id, practitioners.userId))
     .where(and(eq(practitioners.published, true), isNotNull(practitioners.verifiedAt), eq(users.status, "ACTIVE"))).orderBy(asc(users.name));
+}
+/** The first open slot for each doctor, for the directory. */
+export async function nextOpen(ids: string[]) {
+  const out = new Map<string, Slot>();
+  await Promise.all(ids.map(async (id) => { const [s] = await openSlots(id, 14); if (s) out.set(id, s); }));
+  return out;
 }
 export async function specialist(id: string) {
   return (await directory()).find((d) => d.id === id) ?? null;

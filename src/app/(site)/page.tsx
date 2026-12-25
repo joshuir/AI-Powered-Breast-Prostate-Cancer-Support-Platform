@@ -2,6 +2,10 @@ import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { ArrowRight, ArrowUpRight, BookOpenText, Books, Heartbeat, Stethoscope } from "@phosphor-icons/react/dist/ssr";
 import { HeroField } from "@/components/hero-field";
+import { ChatText, ClipboardText, Robot, UserCircleCheck } from "@phosphor-icons/react/dist/ssr";
+
+const STEP_ICONS = [ChatText, Robot, UserCircleCheck, ClipboardText];
+function StepIcon({ i }: { i: number }) { const I = STEP_ICONS[i]; return <span aria-hidden className={`grid size-12 place-items-center rounded-full ${i === 1 ? "bg-mist text-brand" : "bg-deep text-white"}`}><I weight="duotone" className="size-6" /></span>; }
 import { SearchBox } from "@/components/search";
 import { db } from "@/db";
 import { articles, glossary, sources } from "@/db/schema";
@@ -48,25 +52,25 @@ export default async function Home() {
         </div>
       </section>
 
-      <section id="centres" className="grid md:grid-cols-2">
+      <section id="centres" className="wrap grid gap-6 pt-16 md:grid-cols-2 lg:gap-8 lg:pt-24">
         <h2 className="sr-only">Breast and prostate cancer information</h2>
         {specs.map((s) => (
-          <div key={s.id} className={`theme-${s.theme} centre-half relative overflow-hidden py-16 lg:py-24`} style={{ background: "var(--tint)", color: "var(--dark)" }}>
-            <div className="relative max-w-[500px]">
+          <div key={s.id} className={`theme-${s.theme} relative flex flex-col overflow-hidden rounded-box p-7 sm:p-10 lg:p-12`} style={{ background: "var(--tint)", color: "var(--dark)" }}>
+            <div className="relative flex flex-1 flex-col">
               <h3 className="text-[clamp(1.7rem,1.3rem+1.5vw,2.5rem)]">{s.centreName}</h3>
               <p className="mt-4 max-w-[36ch] text-lg">{s.intro}</p>
-              <ul className="mt-8 [&_.row]:border-current/20">{(START[s.slug] ?? []).map(([t, h]) => <RowLink key={h} href={`/${s.slug}/${h}`} title={t} />)}</ul>
-              <Link href={`/${s.slug}`} className="btn btn-main mt-6">See all {s.name.toLowerCase()} topics</Link>
+              <ul className="mb-8 mt-8 [&_.row]:border-current/20">{(START[s.slug] ?? []).map(([t, h]) => <RowLink key={h} href={`/${s.slug}/${h}`} title={t} />)}</ul>
+              <Link href={`/${s.slug}`} className="btn btn-main mt-auto self-start">See all {s.name.toLowerCase()} topics</Link>
             </div>
           </div>))}
       </section>
 
       <section className="sect wrap">
         <div className="max-w-[60ch]"><h2>How an assessment moves from you to a doctor</h2><p className="mt-4 text-lg text-soft">Dashed boxes are always AI. Solid boxes are always a named health professional. Its safety rules are written from medical guidance and are waiting for clinical approval.</p></div>
-        <ol className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
           {([["You describe", "Answer questions in your own words. Each one depends on your last answer.", false], ["AI prepares notes", "It lists symptoms, risk factors and what is missing. It never says you have cancer.", true], ["A doctor reviews", "They read your answers and records, and correct the AI where needed.", false], ["You get a plan", "Your doctor explains the next step: an appointment, a test or a referral.", false]] as const).map(([t, d, ai], i) => (
-            <li key={t} className={`rounded-box border-[1.5px] p-6 ${ai ? "border-dashed border-brand/60" : i ? "border-deep" : "border-transparent bg-mist"}`}><span className="font-head text-3xl font-semibold text-brand">{i + 1}</span><h3 className="mt-6">{t}</h3><p className="mt-2 text-soft">{d}</p></li>))}
-        </ol>
+            <li key={t} className={`rounded-box border-[1.5px] p-6 ${ai ? "border-dashed border-brand/60" : i ? "border-deep" : "border-transparent bg-mist"}`}><StepIcon i={i} /><h3 className="mt-6">{t}</h3><p className="mt-2 text-soft">{d}</p></li>))}
+        </ul>
         <div className="mt-8 flex flex-wrap items-center gap-6"><Link href="/assessment" className="btn btn-main">Start a symptom check</Link><Link href="/how-it-works" className="link inline-flex min-h-11 items-center gap-2">What the AI can and cannot do <ArrowRight className="arrow size-4" aria-hidden /></Link></div>
       </section>
 

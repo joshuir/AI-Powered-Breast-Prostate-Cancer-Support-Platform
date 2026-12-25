@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { accountsOpen, db } from "@/db";
-import { appointments, assessments, availability, careAssignments, clinicalNotes, documents, followUps, notifications, practitioners, profiles, specialties, users } from "@/db/schema";
+import { appointments, assessments, availability, careAssignments, clinicalNotes, consents, documentReviews, documents, followUps, notifications, practitioners, profiles, specialties, users } from "@/db/schema";
 import { requireUser } from "@/server/auth/current";
 import { seal } from "@/server/auth/crypto";
 import { audit } from "@/server/audit";
@@ -15,6 +15,7 @@ import { can } from "@/server/permissions";
 import { dayTime } from "@/components/ui";
 import { CANCERS } from "@/content/cancers";
 import type { FormState } from "./actions";
+import { HEALTH_CONSENT_VERSION, HealthSchema } from "@/content/records";
 
 const closed: FormState = { message: "This needs the database, which is not connected on this test version yet." };
 const uuid = z.string().uuid();
@@ -35,6 +36,43 @@ export async function saveProfile(_: FormState, form: FormData): Promise<FormSta
   await db.insert(profiles).values({ userId: user.id, ...row }).onConflictDoUpdate({ target: profiles.userId, set: row });
   revalidatePath("/account/profile");
   return { ok: true, message: "Saved" };
+}
+
+/** Clinicians currently looking after a patient, for notifications. */
+async function careTeam(patientId: string) {
+  return (await db.select({ id: careAssignments.practitionerId }).from(careAssignments).where(and(eq(careAssignments.patientId, patientId), isNull(careAssignments.endedAt)))).map((r) => r.id);
+}
+
+/** The health profile is sealed. It needs the patient's consent, which they can withdraw (that deletes it). */
+export async function saveHealth(_: FormState, form: FormData): Promise<FormState> {
+  if (!accountsOpen) return closed;
+  const { user } = await requireUser();
+  if (user.role !== "PATIENT") return { message: "Only patients have a health profile." };
+  const raw = Object.fromEntries(form);
+  const p = HealthSchema.safeParse(raw);
+  const values = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)]));
+  if (!p.success) return { ...errors(p.error), values };
+  const [agreed] = await db.select().from(consents).where(and(eq(consents.userId, user.id), eq(consents.kind, "health_data"), isNull(consents.withdrawnAt)));
+  if (!agreed) {
+    if (form.get("consent") !== "on") return { message: "Please tick the box to agree before we store your health information.", values };
+    await db.insert(consents).values({ userId: user.id, kind: "health_data", version: HEALTH_CONSENT_VERSION });
+  }
+  const now = new Date();
+  await db.insert(profiles).values({ userId: user.id, health: seal(JSON.stringify(p.data)), healthUpdatedAt: now }).onConflictDoUpdate({ target: profiles.userId, set: { health: seal(JSON.stringify(p.data)), healthUpdatedAt: now, updatedAt: now } });
+  await audit({ actor: user, action: "health_profile.saved", subject: ["user", user.id] });
+  for (const id of await careTeam(user.id)) await notify(id, "A patient updated their health profile", `${user.name} changed their health profile.`, `/clinic/patients/${user.id}`);
+  revalidatePath("/account/profile"); revalidatePath("/account");
+  return { ok: true, message: "Saved. Your care team can see the changes." };
+}
+export async function withdrawHealthConsent(form: FormData) {
+  if (!accountsOpen) return;
+  const { user } = await requireUser();
+  if (user.role !== "PATIENT" || form.get("confirm") !== "on") return;
+  await db.update(consents).set({ withdrawnAt: new Date() }).where(and(eq(consents.userId, user.id), eq(consents.kind, "health_data"), isNull(consents.withdrawnAt)));
+  await db.update(profiles).set({ health: null, healthUpdatedAt: new Date() }).where(eq(profiles.userId, user.id));
+  await audit({ actor: user, action: "health_profile.consent_withdrawn", subject: ["user", user.id] });
+  revalidatePath("/account/profile");
+  redirect("/account/profile?withdrawn=1");
 }
 
 // ---------- documents ----------
@@ -62,13 +100,36 @@ export async function uploadDocument(_: FormState, form: FormData): Promise<Form
   const mime = f.name.toLowerCase().endsWith(".dcm") ? "application/dicom" : f.type;
   if (!TYPES[mime]?.(bytes)) return { errors: { file: "Upload a PDF, JPEG, PNG, WebP or DICOM (.dcm) file" }, values };
   const name = f.name.replace(/[^\w.() -]/g, "_").slice(-120) || "document";
-  const note = String(form.get("note") ?? "").trim().slice(0, 300);
-  const [d] = await db.insert(documents).values({ patientId, uploadedBy: user.id, kind: kind.data, name, mime, size: f.size, data: seal(Buffer.from(bytes).toString("base64")), note }).returning({ id: documents.id });
+  const note = String(form.get("note") ?? "").trim().slice(0, 300), bodyPart = String(form.get("bodyPart") ?? "").trim().slice(0, 80);
+  const study = String(form.get("studyDate") ?? "");
+  if (study && (!/^\d{4}-\d{2}-\d{2}$/.test(study) || Date.parse(study) > Date.now() + 86_400_000)) return { errors: { studyDate: "Choose the date of the scan or test, not a future date" }, values };
+  const [d] = await db.insert(documents).values({ patientId, uploadedBy: user.id, kind: kind.data, name, mime, size: f.size, data: seal(Buffer.from(bytes).toString("base64")), note, bodyPart, studyDate: study || null }).returning({ id: documents.id });
   await audit({ actor: user, action: "document.uploaded", subject: ["document", d.id], detail: { patient: patientId, size: f.size } });
   if (!mine) await notify(patientId, "A document was added to your record", "Your care team added a document to your record.", "/account/documents");
+  else for (const id of await careTeam(patientId)) await notify(id, "A patient shared a document", `${user.name} added a ${kind.data.toLowerCase()} to their record.`, `/clinic/patients/${patientId}#documents`);
   revalidatePath(mine ? "/account/documents" : `/clinic/patients/${patientId}`);
   return { ok: true, message: `Uploaded ${name}` };
 }
+/** A clinician's feedback on a document, with optional numbered marks on an image. */
+export async function reviewDocument(_: FormState, form: FormData): Promise<FormState> {
+  if (!accountsOpen) return closed;
+  const { user } = await requireUser("records.write_assigned");
+  const id = uuid.safeParse(form.get("documentId"));
+  if (!id.success) return { message: "Document not found." };
+  const [doc] = await db.select({ patientId: documents.patientId, kind: documents.kind }).from(documents).where(eq(documents.id, id.data));
+  if (!doc || !(await canOpenRecord(user, doc.patientId))) return { message: "Document not found." };
+  const body = String(form.get("body") ?? "").trim();
+  if (body.length < 2) return { errors: { body: "Write your feedback for the patient" } };
+  if (body.length > 3000) return { errors: { body: "Please keep this under 3,000 characters" }, values: { body } };
+  const marks = z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), label: z.string().trim().max(200) })).max(20).safeParse(JSON.parse(String(form.get("marks") || "[]")));
+  if (!marks.success) return { message: "The marks on the image could not be saved. Please try again.", values: { body } };
+  await db.insert(documentReviews).values({ documentId: id.data, authorId: user.id, body: seal(body), marks: marks.data.length ? seal(JSON.stringify(marks.data)) : null });
+  await audit({ actor: user, action: "document.reviewed", subject: ["document", id.data], detail: { patient: doc.patientId, marks: marks.data.length } });
+  await notify(doc.patientId, "A doctor reviewed your document", `${user.name} left feedback on your ${doc.kind.toLowerCase()}.`, `/account/documents/${id.data}/view`);
+  revalidatePath(`/clinic/patients/${doc.patientId}`); revalidatePath(`/clinic/documents/${id.data}`);
+  return { ok: true, message: "Feedback saved. The patient has been told." };
+}
+
 export async function deleteDocument(form: FormData) {
   const { user } = await requireUser();
   const id = uuid.parse(form.get("id"));
@@ -224,7 +285,8 @@ export async function saveDoctorProfile(_: FormState, form: FormData): Promise<F
   const [reg] = await db.select().from(practitioners).where(eq(practitioners.userId, user.id));
   if (!reg) return { message: "Add your professional registration on My account first." };
   const slugs = new Set(CANCERS.map((c) => c.slug));
-  const p = z.object({ title: z.enum(["Dr", "Prof", "Mr", "Mrs", "Ms", "Nurse", ""]), bio: z.string().trim().max(800), location: z.string().trim().max(160), languages: z.string().trim().max(120) }).safeParse(Object.fromEntries(form));
+  const p = z.object({ title: z.enum(["Dr", "Prof", "Mr", "Mrs", "Ms", "Nurse", ""]), bio: z.string().trim().max(800), location: z.string().trim().max(160), languages: z.string().trim().max(120),
+    qualifications: z.string().trim().max(200), experienceYears: z.string().regex(/^(|\d{1,2})$/, "Years, as a number"), affiliations: z.string().trim().max(400) }).safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const cancers = form.getAll("cancers").map(String).filter((c) => slugs.has(c)).slice(0, 12);
   const languages = p.data.languages.split(",").map((l) => l.trim()).filter(Boolean).slice(0, 8);
@@ -233,7 +295,8 @@ export async function saveDoctorProfile(_: FormState, form: FormData): Promise<F
   const publish = form.get("published") === "on";
   if (publish && !reg.verifiedAt) return { message: "Your profile can be published after a clinical administrator confirms your registration." };
   if (publish && (!p.data.bio || !cancers.length)) return { message: "Add a short biography and at least one area of expertise before publishing." };
-  await db.update(practitioners).set({ title: p.data.title || "Dr", bio: p.data.bio, location: p.data.location, languages: languages.length ? languages : ["English"], cancers, offersVirtual: virtual, offersInPerson: inPerson, published: publish }).where(eq(practitioners.userId, user.id));
+  const affiliations = p.data.affiliations.split(/\n|;/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
+  await db.update(practitioners).set({ qualifications: p.data.qualifications, experienceYears: p.data.experienceYears ? Number(p.data.experienceYears) : null, affiliations, title: p.data.title || "Dr", bio: p.data.bio, location: p.data.location, languages: languages.length ? languages : ["English"], cancers, offersVirtual: virtual, offersInPerson: inPerson, published: publish }).where(eq(practitioners.userId, user.id));
   await audit({ actor: user, action: "practitioner.profile_saved", subject: ["user", user.id], detail: { published: publish } });
   revalidatePath("/clinic/profile"); revalidatePath("/specialists");
   return { ok: true, message: publish ? "Saved and shown in the specialist directory" : "Saved. Your profile is hidden from patients." };

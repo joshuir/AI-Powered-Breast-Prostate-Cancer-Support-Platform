@@ -136,6 +136,9 @@ export const practitioners = pgTable("practitioners", {
   offersVirtual: boolean("offers_virtual").notNull().default(true),
   offersInPerson: boolean("offers_in_person").notNull().default(true),
   published: boolean("published").notNull().default(false),
+  qualifications: text("qualifications").notNull().default(""), // e.g. MBChB, FWACS
+  experienceYears: integer("experience_years"),
+  affiliations: jsonb("affiliations").$type<string[]>().notNull().default([]), // hospitals they work at
 });
 
 /** Who is responsible for a patient. Clinical record access depends on an open row here. */
@@ -147,6 +150,7 @@ export const careAssignments = pgTable("care_assignments", {
   assignedBy: uuid("assigned_by").references(() => users.id),
   startedAt: at("started_at").notNull().defaultNow(),
   endedAt: at("ended_at"),
+  lastViewedAt: at("last_viewed_at"), // when the clinician last opened the record, to show what changed
 }, (t) => [index("care_patient_idx").on(t.patientId), index("care_practitioner_idx").on(t.practitionerId)]);
 
 export const consents = pgTable("consents", {
@@ -249,6 +253,8 @@ export const profiles = pgTable("profiles", {
   phone: text("phone"),
   region: text("region"),
   updatedAt: at("updated_at").notNull().defaultNow(),
+  health: text("health"), // sealed JSON: history, medicines, allergies and more (see HealthSchema)
+  healthUpdatedAt: at("health_updated_at"),
 });
 
 export const urgencyEnum = pgEnum("urgency", ["EMERGENCY", "URGENT", "SOON", "ROUTINE"]);
@@ -275,8 +281,20 @@ export const documents = pgTable("documents", {
   size: integer("size").notNull(),
   data: text("data").notNull(), // sealed base64
   note: text("note").notNull().default(""),
+  studyDate: text("study_date"), // YYYY-MM-DD, when the scan or test was done
+  bodyPart: text("body_part").notNull().default(""),
   createdAt: created(),
 }, (t) => [index("documents_patient_idx").on(t.patientId)]);
+
+/** A clinician's feedback on one document, with optional numbered marks on an image. Both sealed. */
+export const documentReviews = pgTable("document_reviews", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  body: text("body").notNull(),
+  marks: text("marks"), // sealed JSON [{ x, y, label }] with x and y from 0 to 1
+  createdAt: created(),
+}, (t) => [index("document_reviews_doc_idx").on(t.documentId)]);
 
 export const clinicalNotes = pgTable("clinical_notes", {
   id: uuid("id").primaryKey().defaultRandom(),

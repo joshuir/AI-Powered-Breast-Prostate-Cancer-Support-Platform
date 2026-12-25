@@ -9,5 +9,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const topics = (await Promise.all(specs.map(async (s) => (await getTopics(s.id)).filter((t) => t.review === "APPROVED").map((t) => ({ url: `${base}/${s.slug}/${t.slug}`, lastModified: t.reviewedAt ?? undefined }))))).flat();
   const [arts, terms] = await Promise.all([getArticles(), getTerms()]);
   const entries = arts.filter((a) => a.review === "APPROVED").map((a) => ({ url: `${base}/knowledge/${a.slug}` }));
-  return [...entries, ...terms.map((t) => ({ url: `${base}/dictionary/${t.slug}` })), ...["", "/knowledge", "/dictionary", "/specialists", "/assessment", "/how-it-works", "/professionals", "/resources", "/about", "/safety", "/privacy", "/terms", "/contact", ...specs.map((s) => `/${s.slug}`)].map((p) => ({ url: base + p })), ...topics];
+  return [...entries, ...terms.map((t) => ({ url: `${base}/dictionary/${t.slug}` })), ...["", "/knowledge", "/dictionary", "/specialists", "/hospitals", "/assessment", "/how-it-works", "/professionals", "/resources", "/about", "/safety", "/privacy", "/terms", "/contact", ...specs.map((s) => `/${s.slug}`)].map((p) => ({ url: base + p })), ...topics];
 }

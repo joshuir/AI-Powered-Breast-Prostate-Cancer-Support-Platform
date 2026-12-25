@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HEALTH_FIELDS } from "@/content/records";
 import { ArrowRight, CalendarCheck, FileText, Stethoscope, Bell } from "@phosphor-icons/react/dist/ssr";
 import { accountsOpen } from "@/db";
 import { ApptLine, box, Empty, Stat, UrgencyTag } from "@/components/care";
@@ -15,6 +16,7 @@ export async function PatientHome({ user }: { user: User }) {
   const next = r.appointments.filter((a) => a.status === "CONFIRMED" && a.startsAt.getTime() > now - 3_600_000).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
   const open = r.followUps.filter((f) => !f.doneAt);
   const latest = r.assessments[0];
+  const filled = HEALTH_FIELDS.filter(([k]) => r.health?.[k]).length;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4"><div><h1>Hello, {first}</h1><p className="mt-1 text-soft">Your care in one place.</p></div><div className="flex flex-wrap gap-3"><Link href="/assessment" className="btn btn-main">New symptom check</Link><Link href="/specialists" className="btn btn-line">Book an appointment</Link></div></div>
@@ -34,6 +36,7 @@ export async function PatientHome({ user }: { user: User }) {
           <div className="mt-4">{latest ? <Link href={`/account/assessments/${latest.id}`} className="group flex items-center justify-between gap-3"><span><span className="block font-semibold">{day(latest.createdAt)}</span><span className="mt-1 flex flex-wrap items-center gap-2"><UrgencyTag u={latest.urgency} />{latest.reviewedAt ? <span className="tag bg-deep text-white">Reviewed by a doctor</span> : <span className="tag bg-mist text-soft">Not reviewed yet</span>}</span></span><ArrowRight className="arrow size-5 shrink-0" aria-hidden /></Link> : <Empty>No symptom checks yet.</Empty>}</div></section>
       </div>
 
+      {filled < HEALTH_FIELDS.length && <section className="flex flex-wrap items-center justify-between gap-4 rounded-box border-[1.5px] border-deep bg-paper p-6"><div><h2 className="text-xl">{filled ? "Finish your health profile" : "Add your health profile"}</h2><p className="mt-1 max-w-[56ch] text-soft">Your medicines, allergies, history and recent results help your doctor assess you accurately. {filled} of {HEALTH_FIELDS.length} sections filled.</p></div><Link href="/account/profile#health" className="btn btn-main">{filled ? "Continue" : "Start"}</Link></section>}
       <section className={box}><h2 className="text-xl">Follow-ups from your care team</h2>
         {open.length ? <ul className="mt-4 divide-y divide-line">{open.map((f) => <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span><strong className="block">{f.title}</strong><span className="text-[15px] text-soft">Due {day(new Date(f.dueOn))}{f.detail && `. ${f.detail}`}</span></span><form action={finishFollowUp}><input type="hidden" name="id" value={f.id} /><button className="btn btn-line btn-sm">Mark as done</button></form></li>)}</ul> : <div className="mt-4"><Empty>Nothing to do right now.</Empty></div>}</section>
 

@@ -15,6 +15,8 @@ export function proxy(req: NextRequest) {
     `img-src 'self' data:${ga ? " https://*.google-analytics.com" : ""}`,
     "font-src 'self'",
     `connect-src 'self'${ga ? " https://*.google-analytics.com https://*.analytics.google.com" : ""}${dev ? " ws:" : ""}`,
+    // Google Maps is framed only on the hospital finder
+    `frame-src ${req.nextUrl.pathname.startsWith("/hospitals") ? "https://www.google.com https://maps.google.com" : "'none'"}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; ");
   const headers = new Headers(req.headers);

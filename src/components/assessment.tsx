@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
+import { Confidence } from "./disclaimer";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowSquareOut, CheckCircle, FirstAid, Printer, Robot, Siren, Stethoscope, Warning } from "@phosphor-icons/react";
 import { AREAS, DURATIONS, EMERGENCIES, RISKS, SYMPTOMS, URGENCY, type Answers, type Duration, type Sex, type Urgency } from "@/content/assessment";
 
 type Src = Record<string, { organisation: string; title: string; url: string }>;
 type Result = { id?: string; saved: boolean; urgency: Urgency; mode: "ai" | "practice"; at: string;
-  engine: { investigate: { slug: string; name: string; why: string }[]; tests: string[]; specialists: string[] };
+  engine: { investigate: { slug: string; name: string; why: string }[]; tests: string[]; specialists: string[]; confidence: { level: "strong" | "moderate" | "limited" | "none"; label: string; meaning: string }; limitations: string[] };
   text: { summary: string; warningSigns: { sign: string; explanation: string }[]; possibleCauses: { name: string; kind: string; explanation: string }[]; riskFactors: { factor: string; explanation: string }[]; toInvestigate: { condition: string; why: string }[]; nextSteps: string[]; urgentSigns: string[]; questions: string[]; cite: string[] } };
 
 const STEPS = ["Before you start", "Emergency signs", "About you", "Your symptoms", "Symptom details", "Health background", "In your own words"];
@@ -128,6 +129,7 @@ function ResultView({ r, sources, signedIn, patient, restart, head }: { r: Resul
         <p className="mt-4 text-xl">{t.summary}</p>
         <p className="mt-4 text-[15px] text-soft">This is not a diagnosis. Only a health worker's examination and tests can find out what is causing your symptoms.</p>
       </div>
+      <Confidence e={r.engine} />
 
       {t.warningSigns.length > 0 && <section className={box}><h3 className="flex items-center gap-2 text-xl"><Warning weight="duotone" className="size-6 text-brand" aria-hidden />What needs checking</h3><ul className="mt-4 divide-y divide-line">{t.warningSigns.map((w) => <li key={w.sign} className="py-3"><strong>{w.sign}</strong><p className="text-soft">{w.explanation}</p></li>)}</ul></section>}
 
@@ -141,7 +143,7 @@ function ResultView({ r, sources, signedIn, patient, restart, head }: { r: Resul
         <section className={box}><h3 className="text-xl">What to do next</h3><ol className="mt-4 list-decimal space-y-2 pl-5">{t.nextSteps.map((s) => <li key={s}>{s}</li>)}</ol>
           {r.engine.tests.length > 0 && <><h4 className="mt-6 font-semibold">Tests a doctor may consider</h4><ul className="mt-2 list-disc space-y-1 pl-5 text-soft">{r.engine.tests.map((s) => <li key={s}>{s}</li>)}</ul></>}
           {r.engine.specialists.length > 0 && <><h4 className="mt-6 font-semibold">Specialists who deal with this</h4><p className="mt-1 text-soft">{r.engine.specialists.join(", ")}</p></>}
-          <div className="mt-6 flex flex-wrap gap-3"><Link href="/specialists" className="btn btn-main btn-sm">Find a specialist</Link></div></section>
+          <div className="mt-6 flex flex-wrap gap-3"><Link href={r.engine.investigate[0] ? `/specialists?cancer=${r.engine.investigate[0].slug}` : "/specialists"} className="btn btn-main btn-sm">Book a specialist</Link><Link href="/hospitals" className="btn btn-line btn-sm">Find a hospital near me</Link></div></section>
         <section className={box}><h3 className="text-xl">Questions to ask your doctor</h3><ul className="mt-4 space-y-2">{t.questions.map((q) => <li key={q} className="flex gap-3"><span aria-hidden className="mt-[.6em] size-2 shrink-0 rounded-full bg-brand" />{q}</li>)}</ul>
           {t.riskFactors.length > 0 && <><h4 className="mt-6 font-semibold">Your risk factors</h4><ul className="mt-2 space-y-2">{t.riskFactors.map((f) => <li key={f.factor}><span className="font-semibold">{f.factor}.</span> <span className="text-soft">{f.explanation}</span></li>)}</ul><p className="mt-2 text-[14px] text-soft">A risk factor makes something more likely. It does not mean you have it.</p></>}</section>
       </div>

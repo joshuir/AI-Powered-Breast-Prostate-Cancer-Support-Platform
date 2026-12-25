@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MapPin, Translate, VideoCamera } from "@phosphor-icons/react/dist/ssr";
+import { Briefcase, Buildings, IdentificationCard, MapPin, SealCheck, Translate, VideoCamera } from "@phosphor-icons/react/dist/ssr";
 import { and, eq } from "drizzle-orm";
 import { accountsOpen, db } from "@/db";
 import { appointments } from "@/db/schema";
@@ -30,9 +30,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <div className="wrap pt-8"><Crumbs items={[["Home", "/"], ["Specialists", "/specialists"]]} here={who} /></div>
     <div className="wrap grid grid-cols-[minmax(0,1fr)] gap-10 pb-24 pt-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
       <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
-        <div className="flex items-center gap-5"><span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-full bg-deep text-2xl font-bold text-white">{d.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")}</span><div><h1 className="text-[2rem] leading-tight">{who}</h1><p className="text-lg text-soft">{d.profession}</p><span className="tag mt-2 bg-sky text-ink">Registration confirmed</span></div></div>
+        <div className="flex items-center gap-5"><span aria-hidden className="grid size-20 shrink-0 place-items-center rounded-full bg-deep text-2xl font-bold text-white">{d.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")}</span><div><h1 className="text-[2rem] leading-tight">{who}</h1><p className="text-lg text-soft">{d.profession}</p>{d.qualifications && <p className="font-semibold">{d.qualifications}</p>}<span className="tag mt-2 bg-sky text-ink"><SealCheck weight="fill" className="size-4" aria-hidden />Registration confirmed</span></div></div>
         <p className="whitespace-pre-line text-lg">{d.bio}</p>
         <dl className="space-y-3 border-t border-line pt-5">
+          {d.experienceYears ? <div className="flex gap-3"><Briefcase weight="duotone" className="size-6 shrink-0 text-brand" aria-hidden /><div><dt className="sr-only">Experience</dt><dd>{d.experienceYears} years in practice</dd></div></div> : null}
+          {d.affiliations.length > 0 && <div className="flex gap-3"><Buildings weight="duotone" className="size-6 shrink-0 text-brand" aria-hidden /><div><dt className="sr-only">Hospital affiliations</dt><dd>{d.affiliations.join("; ")}</dd></div></div>}
+          <div className="flex gap-3"><IdentificationCard weight="duotone" className="size-6 shrink-0 text-brand" aria-hidden /><div><dt className="sr-only">Professional registration</dt><dd>{d.registrationBody}, {d.registrationNumber}</dd></div></div>
           {d.inPerson && <div className="flex gap-3"><MapPin weight="duotone" className="size-6 shrink-0 text-brand" aria-hidden /><div><dt className="sr-only">In person at</dt><dd>{d.location || "In person"}</dd></div></div>}
           {d.virtual && <div className="flex gap-3"><VideoCamera weight="duotone" className="size-6 shrink-0 text-brand" aria-hidden /><dd>Online video appointments</dd></div>}
           <div className="flex gap-3"><Translate weight="duotone" className="size-6 shrink-0 text-brand" aria-hidden /><div><dt className="sr-only">Languages</dt><dd>{d.languages.join(", ")}</dd></div></div>

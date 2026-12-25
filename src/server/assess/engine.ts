@@ -12,6 +12,18 @@ export type Engine = {
   investigate: { slug: string; name: string; why: string }[];
   causes: { symptom: string; common: string[] }[];
   tests: string[]; specialists: string[]; nextSteps: string[]; watchFor: string[]; cite: string[];
+  /** How closely the answers match published referral rules. Not a chance of having cancer. */
+  confidence: { level: Confidence; label: string; meaning: string };
+  limitations: string[];
+};
+export type Confidence = "strong" | "moderate" | "limited" | "none";
+/** The rules follow these guidelines; they are cited on every result. */
+export const METHOD_SOURCES = ["nice-ng12", "who-early-diagnosis"];
+const CONFIDENCE: Record<Confidence, [string, string]> = {
+  strong: ["Strong match to referral guidelines", "Your answers match signs that published guidelines say a doctor should check quickly. This is not a diagnosis: most people with these signs turn out to have a different cause."],
+  moderate: ["Moderate match to referral guidelines", "Some of your answers are signs that guidelines say should be checked if they last or come back. Most have other causes."],
+  limited: ["Limited match to referral guidelines", "Your answers only loosely match signs linked to cancer. A health worker can still check anything that worries you."],
+  none: ["No match to referral guidelines", "Nothing you reported matches the warning signs we check for. This does not rule anything out."],
 };
 
 const SPECIALIST: Record<string, string> = {
@@ -107,6 +119,19 @@ export function decide(a: Answers): Engine {
     nextSteps.push("If anything gets suddenly worse, or you notice any of the emergency signs, get help straight away.");
   }
   const watchFor = EMERGENCIES.map((e) => e.label);
-  const cite = [...new Set([...flags.flatMap((f) => f.cite), ...risks.flatMap((x) => x.cite)])];
-  return { urgency, flags, risks, investigate, causes, tests, specialists, nextSteps, watchFor, cite };
+  // Confidence is how well the answers fit guideline criteria, lowered one step when answers are incomplete.
+  const top = flags.reduce((m, f) => higher(m, f.urgency), "ROUTINE" as Urgency);
+  let level: Confidence = !flags.length ? "none" : rank(top) >= rank("URGENT") ? "strong" : rank(top) >= rank("SOON") ? "moderate" : "limited";
+  const gaps = (a.sex === "not_said" ? 1 : 0) + (a.symptoms.length && !a.story.trim() ? 1 : 0);
+  if (gaps >= 2 && level === "strong") level = "moderate"; else if (gaps >= 2 && level === "moderate") level = "limited";
+  const confidence = { level, label: CONFIDENCE[level][0], meaning: CONFIDENCE[level][1] };
+  const limitations = [
+    "It only knows what you told it. Nobody has examined you, and no tests have been done.",
+    "It follows published referral guidelines written mostly from UK and global data, which may not fit every person or every health service in Ghana.",
+    "Its rules are still waiting for approval by our clinicians.",
+    "AI wording can contain mistakes. The urgency always comes from the fixed rules, never from the AI.",
+    "Only a qualified doctor, with an examination and tests such as scans or a biopsy, can confirm or rule out cancer.",
+  ];
+  const cite = [...new Set([...flags.flatMap((f) => f.cite), ...risks.flatMap((x) => x.cite), ...METHOD_SOURCES])];
+  return { urgency, flags, risks, investigate, causes, tests, specialists, nextSteps, watchFor, cite, confidence, limitations };
 }

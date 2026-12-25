@@ -100,7 +100,7 @@ export function HeroField() {
       ctx.beginPath(); ctx.moveTo(ptr.lx - 9, ptr.ly); ctx.lineTo(ptr.lx + 9, ptr.ly); ctx.moveTo(ptr.lx, ptr.ly - 9); ctx.lineTo(ptr.lx, ptr.ly + 9); ctx.stroke();
       if (hot > 0.05) {
         ctx.font = "600 12px 'Hanken Grotesk Variable', system-ui, sans-serif"; ctx.textBaseline = "middle";
-        const lab = "IRREGULAR NUCLEUS · NEEDS A CLOSER LOOK", tx = ptr.lx - ctx.measureText(lab).width / 2, ty = w > 900 ? ptr.ly + L + 30 : ptr.ly - L - 26;
+        const lab = "IRREGULAR NUCLEUS · NEEDS A CLOSER LOOK", tx = ptr.lx - ctx.measureText(lab).width / 2, ty = ptr.ly - L - 26;
         ctx.globalAlpha = hot; ctx.fillStyle = "rgba(140,184,255,1)"; ctx.fillText(lab, Math.max(8, Math.min(w - ctx.measureText(lab).width - 8, tx)), ty); ctx.globalAlpha = 1;
       }
       if (!still && visible) raf = requestAnimationFrame(frame);

@@ -169,7 +169,7 @@ export const GLOSSARY: { term: string; meaning: string; specialty?: "breast-canc
 ];
 export const FAQS = [
   { question: "Can the AI tell me if I have cancer?", answer: "No. The AI organises what you tell it and suggests what to ask next. Only a qualified doctor can diagnose cancer, usually after scans and a biopsy." },
-  { question: "Can the symptom check tell me if I have cancer?", answer: "No. It tells you how soon to see a health worker and what may need checking, using fixed safety rules and sourced pages. Only tests and a qualified clinician can diagnose cancer. Its rules are waiting for clinical approval, so treat it as a test version." },
+  { question: "Can I use the symptom check now?", answer: "Yes, as a test version. It tells you how soon to see a health worker and what may need checking, using fixed safety rules and sourced pages. Its rules are still waiting for clinical approval, and only tests and a qualified clinician can diagnose cancer." },
   { question: "Who can see my information?", answer: "You, and the clinicians assigned to your care. Administrators run the platform but cannot open medical records. Every time staff open a record, it is logged." },
   { question: "What should I do in an emergency?", answer: "Do not wait for an online reply. Call 112 in Ghana, or go to the nearest hospital emergency department." },
   { question: "Does a raised PSA mean I have prostate cancer?", answer: "No. An enlarged prostate, an infection or recent exercise can also raise PSA. A doctor will decide whether you need more tests." },

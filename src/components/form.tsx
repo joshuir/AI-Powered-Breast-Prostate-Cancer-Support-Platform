@@ -35,7 +35,7 @@ export function Field({ label, name, hint, type = "text", rows, options, ...p }:
       <label htmlFor={id} className="mb-1.5 block font-semibold">{label}</label>
       {hint && <p id={`${id}-h`} className="mb-2 text-[15px] text-soft">{hint}</p>}
       {rows ? <textarea {...common} rows={rows} className="input py-3" />
-        : options ? <select {...common} key={common.defaultValue}><option value="">Choose one</option>{options.map((o) => { const [v, t] = typeof o === "string" ? [o, o] : o; return <option key={v} value={v}>{t}</option>; })}</select>
+        : options ? <select {...common} key={common.defaultValue}>{[<option key="" value="">Choose one</option>, ...options.map((o) => { const [v, t] = typeof o === "string" ? [o, o] : o; return <option key={`o-${v}`} value={v}>{t}</option>; })]}</select>
         : <input {...p} {...common} type={type} />}
       {err && <p id={`${id}-e`} className="mt-1.5 font-semibold text-alert">{err}</p>}
     </div>

@@ -172,7 +172,7 @@ describe("search", () => {
   it.each([
     ["breast lump", "#questions|/breast-cancer/symptoms"], ["psa", "/prostate-cancer/psa-test"], ["gleason score", "gleason"],
     ["HER2", "her2"], ["what does HER2 mean", "her2|biomarkers"], ["is my raised PSA cancer", "#questions|psa"], ["trouble peeing at night", "/prostate-cancer/symptoms"],
-    ["mamogram", "mammogram"], ["prostrate symptoms", "/prostate-cancer/symptoms"], ["chemo", "treatment"], ["who can see my information", "#questions"],
+    ["mamogram", "mammogram"], ["prostrate symptoms", "/prostate-cancer/symptoms"], ["chemo", "treatment|chemotherapy"], ["who can see my information", "#questions"],
   ])("finds %s", async (q, want) => { expect(await top(q)).toMatch(new RegExp(want, "i")); });
   it("puts the symptoms page near the top for a lump", async () => {
     expect((await search("breast lump", null)).slice(0, 4).map((h) => h.url)).toContain("/breast-cancer/symptoms");

@@ -10,16 +10,16 @@ const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const code = (s, off = 0) => { const bits = [...s].map((c) => B32.indexOf(c).toString(2).padStart(5, "0")).join(""); const k = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))); const m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + off)); const h = createHmac("sha1", k).update(m).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0"); };
 const b = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] });
 const errors = [];
-const ctx = async (o = {}) => { const c = await b.newContext({ viewport: { width: 1440, height: 900 }, ...o }); c.on("page", (p) => { p.on("console", (m) => m.type() === "error" && errors.push(p.url() + " " + m.text().slice(0, 200))); p.on("pageerror", (e) => errors.push(p.url() + " " + e.message)); }); return c; };
+const ctx = async (o = {}) => { const c = await b.newContext({ viewport: { width: 1440, height: 900 }, ...o }); c.on("page", (p) => { p.on("console", (m) => m.type() === "error" && errors.push(p.url() + " " + m.text().slice(0, 1500))); p.on("pageerror", (e) => errors.push(p.url() + " " + e.message)); }); return c; };
 const c = await ctx(), p = await c.newPage();
-const PAGES = ["/", "/breast-cancer", "/prostate-cancer", "/breast-cancer/symptoms", "/prostate-cancer/psa-test", "/how-it-works", "/professionals", "/resources", "/about", "/safety", "/privacy", "/terms", "/contact", "/search", "/sign-in", "/register"];
+const PAGES = ["/", "/knowledge", "/knowledge/liver-cancer", "/knowledge/cancer-staging", "/dictionary", "/dictionary/biopsy", "/assessment", "/specialists", "/breast-cancer", "/prostate-cancer", "/breast-cancer/symptoms", "/prostate-cancer/psa-test", "/how-it-works", "/professionals", "/resources", "/about", "/safety", "/privacy", "/terms", "/contact", "/search", "/sign-in", "/register"];
 for (const w of [1440, 820, 390, 320]) {
   await p.setViewportSize({ width: w, height: w > 1000 ? 900 : 844 });
   for (const u of PAGES) {
     await p.goto(BASE + u, { waitUntil: "networkidle" });
     const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, h1: document.querySelectorAll("h1").length, small: [...document.querySelectorAll("main a.btn, main button, header button, header a, main input:not([type=hidden]):not([type=checkbox]), main select")].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.height < 32 && !e.closest("nav[aria-label=Breadcrumb]"); }).map((e) => e.textContent.slice(0, 30)) }));
     if (r.over > 0 || r.h1 !== 1 || r.small.length) ok(`${u} at ${w}`, false, JSON.stringify(r));
-    if ((w === 1440 || w === 390) && ["/", "/breast-cancer", "/prostate-cancer", "/breast-cancer/symptoms", "/how-it-works", "/resources", "/register", "/contact"].includes(u)) { await p.waitForTimeout(3200); await p.screenshot({ path: `${OUT}/${w}${u.replaceAll("/", "_")}.jpg`, type: "jpeg", quality: 70, fullPage: true }); }
+    if ((w === 1440 || w === 390) && ["/", "/knowledge", "/knowledge/liver-cancer", "/dictionary", "/assessment", "/specialists", "/breast-cancer", "/how-it-works", "/register"].includes(u)) { await p.waitForTimeout(3200); await p.screenshot({ path: `${OUT}/${w}${u.replaceAll("/", "_")}.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true }); }
   }
   console.log("layout checked at", w);
 }
@@ -36,12 +36,12 @@ ok("security headers", /nonce-/.test(h["content-security-policy"]) && h["x-frame
 ok("private page redirects and is not indexed", a.status() === 307 && /noindex/.test(a.headers()["x-robots-tag"]));
 ok("test version tells search engines to stay out", /Disallow: \//.test(await (await c.request.get(BASE + "/robots.txt")).text()) && /noindex/.test(h["x-robots-tag"]));
 // search
-await p.goto(BASE + "/"); await p.keyboard.press("/"); await p.getByRole("combobox").fill("mamogram"); await p.waitForSelector("[role=option]");
-await p.screenshot({ path: `${OUT}/search_quick.jpg`, type: "jpeg", quality: 70 });
+await p.goto(BASE + "/", { waitUntil: "networkidle" }); await p.keyboard.press("/"); await p.getByRole("combobox").first().fill("mamogram"); await p.waitForSelector("[role=option]");
+await p.screenshot({ path: `${OUT}/search_quick.jpg`, type: "jpeg", quality: 70, caret: "initial" });
 ok("autocomplete copes with a typo", /mammogram/i.test(await p.locator("[role=option]").first().innerText()));
 await p.keyboard.press("Enter"); await p.waitForURL("**/search"); await p.waitForSelector("main li a");
 ok("search words are not in the address", !p.url().includes("mamogram"));
-ok("offers a correction", /Did you mean/.test(await p.locator("main").innerText()));
+ok("offers a correction", await p.getByText("Did you mean").waitFor({ timeout: 8000 }).then(() => true, () => false));
 ok("search refuses other websites", (await c.request.post(BASE + "/api/search", { headers: { "sec-fetch-site": "cross-site" }, data: { q: "psa" } })).status() === 403);
 // patient
 await p.goto(BASE + "/register"); await p.getByRole("button", { name: "Create account" }).click(); await p.waitForSelector("[aria-invalid=true]");
@@ -54,7 +54,7 @@ await p.goto(mail(pe)); await p.getByRole("button", { name: "Confirm my email" }
 const signIn = async (pg, e, w = PW) => { await pg.goto(BASE + "/sign-in"); await pg.getByLabel("Email").fill(e); await pg.getByLabel("Password").fill(w); await pg.getByRole("button", { name: "Sign in" }).click(); };
 await signIn(p, pe, "wrong password here"); await p.getByRole("alert").filter({ hasText: "do not match" }).waitFor();
 await signIn(p, pe); await p.waitForURL("**/account"); ok("patient signs in", /Hello, Kofi/.test(await p.locator("h1").innerText()));
-await p.screenshot({ path: `${OUT}/account.jpg`, type: "jpeg", quality: 70, fullPage: true });
+await p.screenshot({ path: `${OUT}/account.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
 for (const u of ["", "/people", "/patients", "/content", "/messages", "/insights", "/activity"]) { await p.goto(BASE + "/staff" + u); if (!p.url().endsWith("/account")) ok(`patient kept out of /staff${u}`, false, p.url()); }
 ok("patient kept out of all staff pages", true);
 ok("patient can download own information", /Kofi Example/.test(await (await c.request.get(BASE + "/account/data")).text()));
@@ -64,11 +64,11 @@ await s.goto(BASE + "/setup"); await s.getByLabel("Setup code").fill(env); await
 ok("setup page closes for good", (await sc.request.get(BASE + "/setup")).status() === 404);
 await signIn(s, "owner@example.test"); await s.waitForURL("**/two-step/set-up");
 await s.goto(BASE + "/staff/people"); ok("staff cannot skip two-step sign-in", s.url().endsWith("/two-step/set-up"));
-const twoStep = async (pg) => { await pg.getByText("I cannot scan it").click(); const k = (await pg.locator("code").innerText()).replace(/\s/g, ""); await pg.screenshot({ path: `${OUT}/twostep.jpg`, type: "jpeg", quality: 70, fullPage: true }); await pg.getByLabel("Code").fill(code(k)); await pg.getByRole("button", { name: "Turn on" }).click(); await pg.getByText("Save your recovery codes").waitFor(); await pg.getByRole("link", { name: "I have saved them" }).click(); await pg.waitForURL("**/staff"); return k; };
+const twoStep = async (pg) => { await pg.getByText("I cannot scan it").click(); const k = (await pg.locator("code").innerText()).replace(/\s/g, ""); await pg.screenshot({ path: `${OUT}/twostep.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true }); await pg.getByLabel("Code").fill(code(k)); await pg.getByRole("button", { name: "Turn on" }).click(); await pg.getByText("Save your recovery codes").waitFor(); await pg.getByRole("link", { name: "I have saved them" }).click(); await pg.waitForURL("**/staff"); return k; };
 const key = await twoStep(s);
 await s.getByRole("button", { name: "Sign out" }).click(); await s.waitForURL(BASE + "/"); await signIn(s, "owner@example.test"); await s.waitForURL("**/two-step"); await s.getByLabel("Code").fill(code(key, 1)); await s.getByRole("button", { name: "Continue" }).click(); await s.waitForURL("**/staff"); ok("administrator signs in with a code", true);
 await s.goto(BASE + "/staff/people"); await s.getByLabel("Full name").first().fill("Clinical Lead"); await s.getByLabel("Email").first().fill("clinical@example.test"); await s.getByLabel("Role").first().selectOption("CLINICAL_ADMIN"); await s.getByRole("button", { name: "Send invitation" }).click(); await s.getByText("Invitation sent").waitFor();
-await s.screenshot({ path: `${OUT}/people.jpg`, type: "jpeg", quality: 70, fullPage: true });
+await s.screenshot({ path: `${OUT}/people.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
 const cc = await ctx(), q = await cc.newPage();
 await q.goto(mail("clinical@example.test")); await q.getByLabel("New password").fill(PW); await q.getByRole("button", { name: "Save password" }).click(); await q.getByText("Password saved").waitFor(); await signIn(q, "clinical@example.test"); await q.waitForURL("**/two-step/set-up"); await twoStep(q);
 await q.goto(BASE + "/staff/content"); await q.getByRole("button", { name: "Approve" }).first().click(); await q.getByText("Approved by Clinical Lead").waitFor(); await q.goto(BASE + "/breast-cancer/overview");
@@ -77,10 +77,82 @@ await q.goto(BASE + "/staff/messages"); ok("clinical administrator kept out of m
 // contact to inbox
 await p.goto(BASE + "/contact"); await p.getByLabel("Your name").fill("Esi Example"); await p.getByLabel("Email").fill("esi@example.test"); await p.getByLabel("Subject").selectOption("Website problem"); await p.getByLabel("Message").fill("A <b>test</b> message for the inbox."); await p.getByRole("button", { name: "Send message" }).click(); await p.getByText("Message sent").waitFor();
 await s.goto(BASE + "/staff/messages"); ok("message reaches staff, shown as plain text", /<b>test<\/b>/.test(await s.locator("main").innerText())); await s.getByRole("button", { name: "Mark as answered" }).click(); await s.getByText("No messages are waiting").waitFor();
-for (const u of ["", "/insights", "/activity", "/patients"]) { await s.goto(BASE + "/staff" + u); await s.screenshot({ path: `${OUT}/staff${u.replace("/", "_")}.jpg`, type: "jpeg", quality: 70, fullPage: true }); }
+for (const u of ["", "/insights", "/activity", "/patients"]) { await s.goto(BASE + "/staff" + u); await s.screenshot({ path: `${OUT}/staff${u.replace("/", "_")}.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true }); }
 await s.setViewportSize({ width: 390, height: 844 }); for (const u of ["", "/people", "/insights", "/activity", "/patients", "/content"]) { await s.goto(BASE + "/staff" + u); const o = await s.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (o > 0) ok(`staff${u} fits a phone`, false, o); }
-await s.screenshot({ path: `${OUT}/staff_phone.jpg`, type: "jpeg", quality: 70 });
-await p.setViewportSize({ width: 390, height: 844 }); await p.goto(BASE + "/"); await p.getByRole("button", { name: "Open menu" }).click(); await p.screenshot({ path: `${OUT}/menu.jpg`, type: "jpeg", quality: 70 });
+await s.screenshot({ path: `${OUT}/staff_phone.jpg`, type: "jpeg", quality: 70, caret: "initial" });
+
+// care: a doctor joins, is confirmed, opens hours; a patient checks symptoms, books, uploads; the doctor reviews
+await s.setViewportSize({ width: 1440, height: 900 });
+await s.goto(BASE + "/staff/people"); await s.getByLabel("Full name").first().fill("Ama Mensah"); await s.getByLabel("Email").first().fill("doctor@example.test"); await s.getByLabel("Role").first().selectOption("DOCTOR"); await s.getByRole("button", { name: "Send invitation" }).click(); await s.getByText("Invitation sent").waitFor();
+const dc = await ctx(), d = await dc.newPage();
+await d.goto(mail("doctor@example.test")); await d.getByLabel("New password").fill(PW); await d.getByRole("button", { name: "Save password" }).click(); await d.getByText("Password saved").waitFor(); await signIn(d, "doctor@example.test"); await d.waitForURL("**/two-step/set-up"); await twoStep(d);
+await d.goto(BASE + "/clinic"); ok("doctor sees the clinic and is told to add a registration", /Add your professional registration/.test(await d.locator("main").innerText()));
+await d.goto(BASE + "/account"); await d.getByLabel("Profession").fill("Clinical oncologist"); await d.getByLabel("Registration body").fill("Medical and Dental Council, Ghana"); await d.getByLabel("Registration number").fill("MDC/TEST/0001"); await d.getByRole("button", { name: "Save registration" }).click(); await d.getByText("Waiting for a clinical administrator").waitFor();
+await q.goto(BASE + "/staff/people"); await q.getByRole("button", { name: "I have checked this registration" }).click(); await q.waitForLoadState("networkidle");
+await d.goto(BASE + "/clinic/profile"); await d.getByLabel("Where you see patients").fill("Korle Bu Teaching Hospital, Accra"); await d.getByLabel("About you").fill("I treat breast and prostate cancer, and I explain every step in plain words."); await d.getByLabel("Breast cancer").check(); await d.getByLabel("Prostate cancer").check(); await d.getByLabel("Online (video)").check(); await d.getByLabel("In person").check(); await d.getByLabel("Show my profile in the specialist directory").check(); await d.getByRole("button", { name: "Save profile" }).click(); await d.getByRole("status").filter({ hasText: /saved/i }).waitFor();
+await d.goto(BASE + "/clinic/schedule");
+for (const day of ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]) { await d.getByRole("checkbox", { name: day }).check(); await d.getByLabel(`${day} from`).fill("00:00"); await d.getByLabel(`${day} to`).fill("23:30"); }
+await d.getByRole("button", { name: "Save opening hours" }).click(); await d.getByRole("status").filter({ hasText: /saved/i }).waitFor();
+await p.setViewportSize({ width: 1440, height: 900 });
+// symptom check through the real form
+await p.goto(BASE + "/assessment"); await p.getByRole("button", { name: "Continue" }).click(); await p.getByText("Please tick the box").waitFor(); ok("check needs the consent box", true);
+await p.getByRole("checkbox", { name: /I understand/ }).check(); await p.getByRole("button", { name: "Continue" }).click();
+await p.getByRole("checkbox", { name: /Chest pain/i }).first().check().catch(() => {}); ok("an emergency sign shows the 112 alert", await p.getByText("Get emergency help now").isVisible().catch(() => false));
+await p.getByRole("checkbox", { name: /Chest pain/i }).first().uncheck().catch(() => {}); await p.getByRole("button", { name: "Continue" }).click();
+await p.getByLabel("Your age in years").fill("58"); await p.getByText("Male", { exact: true }).click(); await p.getByRole("button", { name: "Continue" }).click();
+await p.getByText("Losing weight without trying").click(); await p.getByText("Tiredness that does not get better with rest").click(); await p.getByRole("button", { name: "Continue" }).click();
+for (const f of await p.locator("fieldset").all()) await f.getByText("More than 3 weeks").click();
+await p.getByRole("button", { name: "Continue" }).click(); await p.getByText("Used to smoke").click(); await p.getByRole("button", { name: "Continue" }).click();
+await p.getByRole("button", { name: "See my result" }).click(); await p.locator("#urgency").waitFor({ timeout: 60000 });
+await p.screenshot({ path: `${OUT}/assessment_result.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
+const res = await p.locator("main").innerText();
+ok("result gives an urgency and never a diagnosis", /See a doctor within days|See a health worker soon|next check-up|emergency help/.test(res) && !/you have cancer|you do not have cancer/i.test(res));
+ok("result is saved to the account", /Saved to your account/.test(res));
+// booking
+await p.goto(BASE + "/specialists"); ok("published doctor is in the directory", /Ama Mensah/.test(await p.locator("main").innerText()));
+await p.getByRole("link", { name: /Ama Mensah/ }).click(); await p.waitForURL("**/specialists/*");
+await p.locator("main fieldset").nth(1).locator("button").first().click(); await p.getByText("Online video call").click();
+for (const w of [1440, 390, 320]) { await p.setViewportSize({ width: w, height: 844 }); const ov = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 0) ok(`booking fits ${w}`, false, ov); } await p.setViewportSize({ width: 1440, height: 900 });
+await p.getByLabel(/What would you like to discuss/).fill("Weight loss and tiredness for two months."); await p.screenshot({ path: `${OUT}/booking.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
+await p.getByRole("button", { name: "Confirm booking" }).click(); await p.waitForURL("**/account/appointments?booked=*"); ok("booking confirmed", /Booked/.test(await p.locator("main").innerText()));
+// documents
+await p.goto(BASE + "/account/documents"); await p.getByLabel("What is it?").selectOption("Blood test");
+await p.getByLabel("File").setInputFiles({ name: "not-really.pdf", mimeType: "application/pdf", buffer: Buffer.from("this is not a pdf") }); await p.getByRole("button", { name: "Upload" }).click(); await p.getByText("Upload a PDF, JPEG").waitFor(); ok("a fake file is refused", true);
+await p.getByLabel("File").setInputFiles({ name: "blood-test.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF") }); await p.getByRole("button", { name: "Upload" }).click(); await p.getByRole("link", { name: "blood-test.pdf" }).waitFor();
+ok("patient downloads own file", (await c.request.get(BASE + (await p.getByRole("link", { name: "blood-test.pdf" }).getAttribute("href")))).status() === 200);
+// doctor side
+await d.goto(BASE + "/clinic"); const clinicText = await d.locator("main").innerText(); ok("doctor sees the patient and the check to review", /Kofi Example/.test(clinicText) && /Symptom checks to review/.test(clinicText));
+await d.screenshot({ path: `${OUT}/clinic.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
+await d.getByRole("link", { name: /Kofi Example/ }).last().click(); await d.waitForURL("**/clinic/patients/*"); const rec = d.url();
+ok("doctor sees the booking reason and the document", /Weight loss and tiredness/.test(await d.locator("main").innerText()) && /blood-test.pdf/.test(await d.locator("main").innerText()));
+await d.getByLabel("New note").fill("Blood tests look normal. Please come in for a follow-up chat."); await d.getByText("Show this note to the patient").click(); await d.getByRole("button", { name: "Save note" }).click(); await d.getByText("Shared with patient").waitFor();
+await d.getByLabel("New note").fill("Private: consider a CT scan."); await d.getByRole("button", { name: "Save note" }).click(); await d.getByText("Care team only").waitFor();
+await d.getByLabel("What needs to happen").fill("Repeat blood test"); await d.getByLabel("Due").fill(new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10)); await d.getByRole("button", { name: "Add follow-up" }).click(); await d.getByText("Repeat blood test").waitFor();
+await d.getByRole("link", { name: /Needs review/ }).first().click(); await d.waitForURL("**/clinic/assessments/*");
+await d.getByLabel("Review for the patient").fill("Thank you. Weight loss with tiredness needs blood tests, which we have booked."); await d.getByRole("button", { name: "Save review" }).click(); await d.getByRole("status").filter({ hasText: /saved/i }).waitFor();
+await d.screenshot({ path: `${OUT}/clinic_review.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
+await d.goto(BASE + "/clinic/schedule"); await d.getByText("Update").first().click(); await d.getByLabel("Video call link").fill("https://meet.example.test/abc"); await d.getByRole("button", { name: "Save", exact: true }).click(); await d.getByRole("status").filter({ hasText: /saved/i }).waitFor();
+// the patient sees it all
+await p.goto(BASE + "/account"); const home = await p.locator("main").innerText(); await p.screenshot({ path: `${OUT}/patient_home.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
+ok("patient sees shared note, follow-up and care team", /Blood tests look normal/.test(home) && /Repeat blood test/.test(home) && /Ama Mensah/.test(home));
+ok("private notes stay private", !/consider a CT scan/.test(home) && !/consider a CT scan/.test(await (await c.request.get(BASE + "/account/data")).text()));
+await p.goto(BASE + "/account/assessments"); await p.locator("main a[href^='/account/assessments/']").first().click(); await p.waitForURL("**/account/assessments/*"); ok("patient sees the doctor's review", /we have booked/.test(await p.locator("main").innerText()));
+await p.goto(BASE + "/account/appointments"); ok("patient sees the video link", /meet\.example\.test/.test(await p.locator("main").innerHTML()));
+await p.goto(BASE + "/account/notifications"); ok("notifications arrive", /Appointment confirmed/.test(await p.locator("main").innerText()));
+// access rules
+const other = await ctx(), o = await other.newPage(); await signIn(o, "clinical@example.test"); await o.waitForURL("**/two-step"); ok("a second account needs its own sign-in", true); await other.close();
+const sneak = await (await ctx()).newPage(); const pe2 = `nosy${Date.now()}@example.test`;
+await s.goto(rec); ok("staff without an assignment cannot open the record", !s.url().includes("/clinic/patients/") || /could not be found|404/i.test(await s.locator("body").innerText()));
+ok("staff cannot download the patient's file", (await s.request.get(BASE + (await p.goto(BASE + "/account/documents").then(() => p.getByRole("link", { name: "blood-test.pdf" }).getAttribute("href"))))).status() === 404);
+await sneak.close();
+// rescheduling and cancelling
+await p.goto(BASE + "/account/appointments"); await p.getByRole("link", { name: "Change time" }).click(); await p.waitForURL("**replaces=*"); await p.locator("main fieldset").nth(1).locator("button").nth(1).click(); await p.getByText("At the doctor's clinic").click(); await p.getByRole("button", { name: "Move my appointment" }).click(); await p.waitForURL("**booked=*");
+ok("rescheduling leaves one upcoming appointment", (await p.getByRole("link", { name: "Change time" }).count()) === 1);
+await p.getByText("Cancel this appointment").click(); await p.getByRole("button", { name: "Cancel appointment" }).click(); await p.getByText("No upcoming appointments").waitFor(); ok("patient cancels", true);
+for (const w of [390, 320]) for (const [pg, u] of [[p, "/account"], [p, "/account/documents"], [p, "/account/appointments"], [d, "/clinic"], [d, rec.replace(BASE, "")], [d, "/clinic/schedule"], [d, "/clinic/profile"]]) { await pg.setViewportSize({ width: w, height: 844 }); await pg.goto(BASE + u); const ov = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 0) ok(`${u} fits ${w}`, false, ov); }
+await p.setViewportSize({ width: 390, height: 844 }); await p.goto(BASE + "/account"); await p.screenshot({ path: `${OUT}/patient_phone.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
+ok("cron refuses without the secret", (await c.request.get(BASE + "/api/cron/reminders")).status() === 401);
+await p.setViewportSize({ width: 390, height: 844 }); await p.goto(BASE + "/"); await p.getByRole("button", { name: "Open menu" }).click(); await p.screenshot({ path: `${OUT}/menu.jpg`, type: "jpeg", quality: 70, caret: "initial" });
 await b.close();
 const real = [...new Set(errors)].filter((e) => !/404 \(Not Found\)/.test(e)); ok("no browser errors", !real.length, "\n" + real.slice(0, 8).join("\n"));
 console.log(bad ? `${bad} FAILED` : "ALL PASSED"); process.exit(bad ? 1 : 0);

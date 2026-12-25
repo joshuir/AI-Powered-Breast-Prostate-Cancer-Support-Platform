@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-export function AppNav({ links }: { links: [string, string][] }) {
+/** Account navigation. A link is current on its own page and on pages below it (except the overview links). */
+export function AppNav({ links }: { links: [string, string, number?][] }) {
   const path = usePathname();
-  return <nav aria-label="Account" className="-mx-5 overflow-x-auto px-5 lg:mx-0 lg:overflow-visible lg:px-0"><ul className="flex gap-1 lg:flex-col">{links.map(([t, h]) => <li key={h}><Link href={h} aria-current={path === h ? "page" : undefined} className={`flex min-h-11 items-center whitespace-nowrap rounded-ctl px-4 font-semibold ${path === h ? "bg-deep text-white" : "hover:bg-line"}`}>{t}</Link></li>)}</ul></nav>;
+  const on = (h: string) => path === h || (!["/account", "/staff", "/clinic"].includes(h) && path.startsWith(h + "/"));
+  return <nav aria-label="Account" className="relative -mx-5 min-w-0 overflow-x-auto px-5 lg:mx-0 lg:overflow-visible lg:px-0"><ul className="flex gap-1 lg:flex-col">{links.map(([t, h, n]) => <li key={h}><Link href={h} aria-current={on(h) ? "page" : undefined} className={`flex min-h-11 items-center justify-between gap-3 whitespace-nowrap rounded-ctl px-4 font-semibold ${on(h) ? "bg-deep text-white" : "hover:bg-line"}`}>{t}{n ? <span className={`grid min-w-6 place-items-center rounded-full px-1.5 text-[13px] ${on(h) ? "bg-white text-deep" : "bg-brand text-white"}`}><span className="sr-only">, </span>{n > 99 ? "99+" : n}<span className="sr-only"> unread</span></span> : null}</Link></li>)}</ul></nav>;
 }

@@ -98,7 +98,7 @@ export const sources = pgTable("sources", {
   review: reviewStatus("review").notNull().default("AWAITING_REVIEW"),
 });
 
-export type Block = { h?: string; p?: string; list?: string[]; urgent?: boolean; cite?: string[] };
+export type Block = { id?: string; h?: string; p?: string; list?: string[]; urgent?: boolean; cite?: string[] };
 
 export const topics = pgTable("topics", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -127,6 +127,15 @@ export const practitioners = pgTable("practitioners", {
   registrationNumber: text("registration_number").notNull(),
   verifiedAt: at("verified_at"),
   verifiedBy: uuid("verified_by").references(() => users.id),
+  // Public profile. Shown in the specialist directory only when `published` and verified.
+  title: text("title").notNull().default("Dr"),
+  bio: text("bio").notNull().default(""),
+  cancers: jsonb("cancers").$type<string[]>().notNull().default([]),
+  languages: jsonb("languages").$type<string[]>().notNull().default(["English"]),
+  location: text("location").notNull().default(""),
+  offersVirtual: boolean("offers_virtual").notNull().default(true),
+  offersInPerson: boolean("offers_in_person").notNull().default(true),
+  published: boolean("published").notNull().default(false),
 });
 
 /** Who is responsible for a patient. Clinical record access depends on an open row here. */
@@ -173,6 +182,10 @@ export const glossary = pgTable("glossary", {
   meaning: text("meaning").notNull(),
   specialtyId: uuid("specialty_id").references(() => specialties.id),
   sourceId: uuid("source_id").references(() => sources.id),
+  category: text("category").notNull().default("General"),
+  aliases: jsonb("aliases").$type<string[]>().notNull().default([]),
+  related: jsonb("related").$type<string[]>().notNull().default([]),
+  article: text("article"), // slug of the encyclopaedia entry this word belongs to
 });
 
 /**
@@ -193,6 +206,8 @@ export const searchDocuments = pgTable("search_documents", {
   visibility: visibilityEnum("visibility").notNull(),
   permission: text("permission"),
   patientId: uuid("patient_id").references(() => users.id, { onDelete: "cascade" }),
+  system: text("system"), // body system, for the encyclopaedia filter
+  embedding: jsonb("embedding").$type<number[]>(), // only when an OpenAI key is set at build time
 }, (t) => [index("search_vis_idx").on(t.visibility)]);
 
 /** Daily totals only. No visitor, account or IP address is ever stored here. */
@@ -202,3 +217,123 @@ export const dailyCounts = pgTable("daily_counts", {
   label: text("label").notNull().default(""),
   count: integer("count").notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.day, t.metric, t.label] })]);
+
+/** Encyclopaedia entries: one per cancer type, plus key concepts. Seeded from src/content/cancers.ts. */
+export const articles = pgTable("articles", {
+  slug: text("slug").primaryKey(),
+  kind: text("kind").notNull().default("cancer"), // cancer | concept
+  title: text("title").notNull(),
+  aliases: jsonb("aliases").$type<string[]>().notNull().default([]),
+  system: text("system").notNull(),
+  summary: text("summary").notNull(),
+  facts: jsonb("facts").$type<[string, string][]>().notNull().default([]),
+  body: jsonb("body").$type<Block[]>().notNull(),
+  centre: text("centre"), // slug of a full specialty centre, when there is one
+  related: jsonb("related").$type<string[]>().notNull().default([]),
+  version: integer("version").notNull().default(1),
+  review: reviewStatus("review").notNull().default("AWAITING_REVIEW"),
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: at("reviewed_at"),
+  sort: integer("sort").notNull().default(0),
+});
+export const articleSources = pgTable("article_sources", {
+  article: text("article").notNull().references(() => articles.slug, { onDelete: "cascade" }),
+  sourceId: uuid("source_id").notNull().references(() => sources.id),
+}, (t) => [primaryKey({ columns: [t.article, t.sourceId] })]);
+
+// ---- Phase 2 to 5: patient records, assessments, appointments. Clinical text is sealed (AES-256-GCM). ----
+export const profiles = pgTable("profiles", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  dateOfBirth: text("date_of_birth"), // YYYY-MM-DD
+  sex: text("sex"), // female | male | intersex | not_said
+  phone: text("phone"),
+  region: text("region"),
+  updatedAt: at("updated_at").notNull().defaultNow(),
+});
+
+export const urgencyEnum = pgEnum("urgency", ["EMERGENCY", "URGENT", "SOON", "ROUTINE"]);
+export const assessments = pgTable("assessments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  patientId: uuid("patient_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  urgency: urgencyEnum("urgency").notNull(),
+  mode: text("mode").notNull(), // ai | practice
+  model: text("model"),
+  sealed: text("sealed").notNull(), // answers and result
+  reviewedBy: uuid("reviewed_by").references(() => users.id),
+  reviewedAt: at("reviewed_at"),
+  reviewNote: text("review_note"), // sealed
+  createdAt: created(),
+}, (t) => [index("assessments_patient_idx").on(t.patientId, t.createdAt)]);
+
+export const documents = pgTable("documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  patientId: uuid("patient_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  uploadedBy: uuid("uploaded_by").notNull().references(() => users.id),
+  kind: text("kind").notNull(),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: text("data").notNull(), // sealed base64
+  note: text("note").notNull().default(""),
+  createdAt: created(),
+}, (t) => [index("documents_patient_idx").on(t.patientId)]);
+
+export const clinicalNotes = pgTable("clinical_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  patientId: uuid("patient_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id").notNull().references(() => users.id),
+  shared: boolean("shared").notNull().default(false), // shown to the patient
+  body: text("body").notNull(), // sealed
+  createdAt: created(),
+}, (t) => [index("notes_patient_idx").on(t.patientId)]);
+
+export const followUps = pgTable("follow_ups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  patientId: uuid("patient_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  title: text("title").notNull(),
+  detail: text("detail").notNull().default(""),
+  dueOn: text("due_on").notNull(), // YYYY-MM-DD
+  doneAt: at("done_at"),
+  createdAt: created(),
+}, (t) => [index("follow_patient_idx").on(t.patientId)]);
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  body: text("body").notNull(), // never clinical detail: it may be emailed
+  url: text("url"),
+  readAt: at("read_at"),
+  createdAt: created(),
+}, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
+
+/** Weekly opening hours. Minutes after midnight, Accra time (GMT, no daylight saving). */
+export const availability = pgTable("availability", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  practitionerId: uuid("practitioner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  weekday: integer("weekday").notNull(), // 0 Sunday to 6 Saturday
+  startMin: integer("start_min").notNull(),
+  endMin: integer("end_min").notNull(),
+  slotMin: integer("slot_min").notNull().default(30),
+  mode: text("mode").notNull().default("BOTH"), // BOTH | VIRTUAL | IN_PERSON
+}, (t) => [index("availability_idx").on(t.practitionerId)]);
+
+export const apptMode = pgEnum("appt_mode", ["VIRTUAL", "IN_PERSON"]);
+export const apptStatus = pgEnum("appt_status", ["CONFIRMED", "CANCELLED", "COMPLETED", "MISSED"]);
+export const appointments = pgTable("appointments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  patientId: uuid("patient_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  practitionerId: uuid("practitioner_id").notNull().references(() => users.id),
+  startsAt: at("starts_at").notNull(),
+  endsAt: at("ends_at").notNull(),
+  mode: apptMode("mode").notNull(),
+  status: apptStatus("status").notNull().default("CONFIRMED"),
+  reason: text("reason").notNull().default(""), // sealed
+  location: text("location").notNull().default(""),
+  videoLink: text("video_link").notNull().default(""),
+  cancelledBy: uuid("cancelled_by").references(() => users.id),
+  cancelReason: text("cancel_reason"),
+  reminderSentAt: at("reminder_sent_at"),
+  createdAt: created(),
+}, (t) => [index("appt_patient_idx").on(t.patientId, t.startsAt), index("appt_practitioner_idx").on(t.practitionerId, t.startsAt)]);

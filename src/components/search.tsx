@@ -2,60 +2,96 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { MagnifyingGlass, X } from "@phosphor-icons/react";
+import { ArrowRight, ArrowSquareOut, BookOpen, MagnifyingGlass, X } from "@phosphor-icons/react";
 
 type Hit = { id: string; kind: string; title: string; summary: string; url: string; specialty: string | null };
-type Reply = { hits: Hit[]; suggestion: string | null; kinds: Record<string, string>; error?: string };
+type Done = { text: string; url: string; kind: string };
+type Reply = { hits: Hit[]; suggestion: string | null; kinds: Record<string, string>; complete?: Done[]; intent?: string | null; error?: string };
 const ask = async (body: object, signal?: AbortSignal): Promise<Reply> => {
   const r = await fetch("/api/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
   return r.json();
 };
 const KEY = "search"; // passed between pages in this tab only, never in the web address
-const IDEAS = ["Breast lump", "PSA test", "Weak urine flow", "Triple-negative", "Gleason score"];
+const IDEAS = ["Liver cancer symptoms", "What is a biopsy", "HPV vaccine", "Blood in urine", "How is leukaemia treated"];
+const external = (u: string) => /^https?:/.test(u);
+const runAll = (router: ReturnType<typeof useRouter>, q: string) => { sessionStorage.setItem(KEY, q); dispatchEvent(new Event("search:run")); router.push("/search"); };
 
-export function QuickSearch() {
-  const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), router = useRouter(), id = useId();
-  const [q, setQ] = useState(""), [hits, setHits] = useState<Hit[]>([]), [kinds, setKinds] = useState<Record<string, string>>({}), [on, setOn] = useState(-1);
+/** Suggestions while typing: completions first, then the best matching pages. */
+function useSuggest(q: string) {
+  const [hits, setHits] = useState<Hit[]>([]), [done, setDone] = useState<Done[]>([]), [kinds, setKinds] = useState<Record<string, string>>({});
   useEffect(() => {
-    if (q.trim().length < 2) { setHits([]); return; }
+    if (q.trim().length < 2) { setHits([]); setDone([]); return; }
     const c = new AbortController();
-    const t = setTimeout(() => ask({ q, quick: true }, c.signal).then((r) => { setHits(r.hits ?? []); setKinds(r.kinds ?? {}); setOn(-1); }, () => {}), 160);
+    const t = setTimeout(() => ask({ q, quick: true }, c.signal).then((r) => { setHits(r.hits ?? []); setDone((r.complete ?? []).filter((d) => !(r.hits ?? []).some((h) => h.url === d.url)).slice(0, 3)); setKinds(r.kinds ?? {}); }, () => {}), 140);
     return () => { clearTimeout(t); c.abort(); };
   }, [q]);
+  return { options: [...done.map((d) => ({ id: `c:${d.url}`, title: d.text, url: d.url, label: "Suggested" })), ...hits.map((h) => ({ id: h.id, title: h.title, url: h.url, label: kinds[h.kind] ?? "" }))], hits };
+}
+
+export function QuickSearch() {
+  const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null), router = useRouter(), id = "quick-search-list";
+  const [q, setQ] = useState(""), [on, setOn] = useState(-1), { options } = useSuggest(q);
+  useEffect(() => setOn(-1), [options.length]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) { e.preventDefault(); show(); } };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, []);
   const show = () => { dialog.current?.showModal(); input.current?.focus(); }, hide = () => dialog.current?.close();
-  const go = (url: string) => { hide(); router.push(url); };
-  const all = () => { sessionStorage.setItem(KEY, q); dispatchEvent(new Event("search:run")); go("/search"); };
+  const go = (url: string) => { hide(); if (external(url)) window.open(url, "_blank", "noopener"); else router.push(url); };
+  const all = () => { hide(); runAll(router, q); };
   return (
     <>
       <button type="button" onClick={show} className="grid size-11 cursor-pointer place-items-center rounded-full hover:bg-mist" aria-label="Search"><MagnifyingGlass className="size-6" aria-hidden /></button>
       <dialog ref={dialog} aria-label="Search" onClick={(e) => e.target === dialog.current && hide()} className="mx-auto mt-0 w-full max-w-2xl bg-transparent p-0 backdrop:bg-ink/50 sm:mt-24">
         <div className="min-h-dvh bg-paper p-4 sm:min-h-0 sm:rounded-box sm:p-5">
-          <form onSubmit={(e) => { e.preventDefault(); if (on >= 0 && hits[on]) go(hits[on].url); else if (q.trim()) all(); }} className="flex items-center gap-2">
-            <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} type="search" autoComplete="off" placeholder="Symptom, test or treatment" className="input" role="combobox" aria-label="Search" aria-expanded={hits.length > 0} aria-controls={id} aria-activedescendant={on >= 0 ? `${id}-${on}` : undefined}
-              onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setOn((n) => Math.max(-1, Math.min(hits.length - 1, n + (e.key === "ArrowDown" ? 1 : -1)))); } }} />
+          <form onSubmit={(e) => { e.preventDefault(); if (on >= 0 && options[on]) go(options[on].url); else if (q.trim()) all(); }} className="flex items-center gap-2">
+            <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} maxLength={200} type="search" autoComplete="off" placeholder="Cancer type, symptom, test or word" className="input" role="combobox" aria-label="Search" aria-expanded={options.length > 0} aria-controls={id} aria-autocomplete="list" aria-activedescendant={on >= 0 ? `${id}-${on}` : undefined}
+              onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setOn((n) => Math.max(-1, Math.min(options.length - 1, n + (e.key === "ArrowDown" ? 1 : -1)))); } }} />
             <button type="button" onClick={hide} aria-label="Close search" className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-mist"><X className="size-6" aria-hidden /></button>
           </form>
           <ul id={id} role="listbox" aria-label="Suggestions" className="mt-3">
-            {hits.map((h, i) => <li key={h.id} id={`${id}-${i}`} role="option" aria-selected={i === on} onClick={() => go(h.url)} onMouseEnter={() => setOn(i)} className={`cursor-pointer rounded-ctl px-4 py-3 ${i === on ? "bg-mist" : ""}`}><span className="block font-semibold">{h.title}</span><span className="block text-[15px] text-soft">{kinds[h.kind]}</span></li>)}
+            {options.map((h, i) => <li key={h.id} id={`${id}-${i}`} role="option" aria-selected={i === on} onClick={() => go(h.url)} onMouseEnter={() => setOn(i)} className={`cursor-pointer rounded-ctl px-4 py-3 ${i === on ? "bg-mist" : ""}`}><span className="block font-semibold">{h.title}</span><span className="block text-[15px] text-soft">{h.label}</span></li>)}
           </ul>
-          {!hits.length && <div className="px-4 py-3"><p className="text-[15px] text-soft">{q.trim().length > 1 ? "No quick match. Press Enter to search everything." : "Try one of these"}</p>{q.trim().length < 2 && <div className="mt-3 flex flex-wrap gap-2">{IDEAS.map((t) => <button key={t} type="button" onClick={() => setQ(t)} className="min-h-11 cursor-pointer rounded-full bg-mist px-4 text-[15px] font-semibold hover:bg-line">{t}</button>)}</div>}</div>}
-          {hits.length > 0 && <button type="button" onClick={all} className="btn btn-line btn-sm mt-3 w-full">See all results</button>}
+          {!options.length && <div className="px-4 py-3"><p className="text-[15px] text-soft">{q.trim().length > 1 ? "No quick match. Press Enter to search everything." : "Try one of these"}</p>{q.trim().length < 2 && <div className="mt-3 flex flex-wrap gap-2">{IDEAS.map((t) => <button key={t} type="button" onClick={() => setQ(t)} className="min-h-11 cursor-pointer rounded-full bg-mist px-4 text-[15px] font-semibold hover:bg-line">{t}</button>)}</div>}</div>}
+          {options.length > 0 && <button type="button" onClick={all} className="btn btn-line btn-sm mt-3 w-full">See all results</button>}
         </div>
       </dialog>
     </>
   );
 }
 
-export function FullSearch({ specialties }: { specialties: { slug: string; name: string }[] }) {
-  const [q, setQ] = useState(""), [kind, setKind] = useState(""), [specialty, setSpecialty] = useState(""), [r, setR] = useState<Reply | null>(null), [asked, setAsked] = useState(""), [busy, setBusy] = useState(false);
-  const run = async (text = q, k = kind, s = specialty) => {
+/** A large search box with suggestions, used in the hero and the Knowledge Centre. Enter opens full results. */
+export function SearchBox({ dark, placeholder = "Search cancers, symptoms, tests or words" }: { dark?: boolean; placeholder?: string }) {
+  const router = useRouter(), id = useId(), [q, setQ] = useState(""), [on, setOn] = useState(-1), [open, setOpen] = useState(false), { options } = useSuggest(q);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => setOn(-1), [options.length]);
+  useEffect(() => { const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; addEventListener("pointerdown", out); return () => removeEventListener("pointerdown", out); }, []);
+  const show = open && options.length > 0;
+  return (
+    <div ref={box} className="relative">
+      <form role="search" onSubmit={(e) => { e.preventDefault(); if (on >= 0 && options[on]) router.push(options[on].url); else if (q.trim()) runAll(router, q); }} className={`flex items-center gap-2 rounded-[18px] p-2 pl-5 ${dark ? "bg-white/10 ring-1 ring-white/25 backdrop-blur focus-within:ring-2 focus-within:ring-sky" : "bg-paper ring-[1.5px] ring-line focus-within:ring-2 focus-within:ring-brand"}`}>
+        <MagnifyingGlass className={`size-6 shrink-0 ${dark ? "text-sky" : "text-soft"}`} aria-hidden />
+        <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} type="search" maxLength={200} autoComplete="off" placeholder={placeholder} aria-label="Search cancer information"
+          role="combobox" aria-expanded={show} aria-controls={id} aria-autocomplete="list" aria-activedescendant={on >= 0 ? `${id}-${on}` : undefined}
+          onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setOpen(true); setOn((n) => Math.max(-1, Math.min(options.length - 1, n + (e.key === "ArrowDown" ? 1 : -1)))); } }}
+          className={`min-h-12 w-full min-w-0 bg-transparent text-[17px] outline-none ${dark ? "text-white placeholder:text-white/55" : "placeholder:text-soft"}`} />
+        <button className={`btn shrink-0 ${dark ? "bg-white text-ink hover:bg-sky" : "btn-main"}`}>Search</button>
+      </form>
+      {show && <ul id={id} role="listbox" aria-label="Suggestions" className="absolute inset-x-0 top-full z-20 mt-2 max-h-[60vh] overflow-auto rounded-box bg-paper p-2 text-ink shadow-[0_20px_50px_-20px_rgba(10,13,20,.5)] ring-1 ring-line">
+        {options.map((h, i) => <li key={h.id} id={`${id}-${i}`} role="option" aria-selected={i === on} onMouseEnter={() => setOn(i)} onClick={() => router.push(h.url)} className={`cursor-pointer rounded-ctl px-4 py-2.5 ${i === on ? "bg-mist" : ""}`}><span className="block font-semibold">{h.title}</span><span className="block text-[14px] text-soft">{h.label}</span></li>)}
+      </ul>}
+    </div>
+  );
+}
+
+const FILTERS: [string, string][] = [["", "Everything"], ["cancer", "Cancer types"], ["section", "Symptoms, causes, treatment"], ["term", "Medical words"], ["topic", "Breast and prostate guides"], ["faq", "Questions"], ["source", "Trusted sources"]];
+
+export function FullSearch({ specialties, systems }: { specialties: { slug: string; name: string }[]; systems: string[] }) {
+  const [q, setQ] = useState(""), [kind, setKind] = useState(""), [system, setSystem] = useState(""), [r, setR] = useState<Reply | null>(null), [asked, setAsked] = useState(""), [busy, setBusy] = useState(false);
+  const run = async (text = q, k = kind, sys = system) => {
     if (!text.trim()) return;
     setBusy(true); setQ(text); setAsked(text); sessionStorage.setItem(KEY, text);
-    try { setR(await ask({ q: text, kind: k, specialty: s })); } catch { setR({ hits: [], suggestion: null, kinds: {}, error: "Search is not available right now. Please try again." }); }
+    try { setR(await ask({ q: text, kind: k, system: sys })); } catch { setR({ hits: [], suggestion: null, kinds: {}, error: "Search is not available right now. Please try again." }); }
     setBusy(false);
   };
   useEffect(() => {
@@ -63,19 +99,36 @@ export function FullSearch({ specialties }: { specialties: { slug: string; name:
     go(); addEventListener("search:run", go); return () => removeEventListener("search:run", go);
   }, []); // eslint-disable-line
   const chip = (now: boolean) => `min-h-11 cursor-pointer rounded-full px-4 text-[15px] font-semibold ${now ? "bg-deep text-white" : "bg-mist hover:bg-line"}`;
+  const [best, ...rest] = r?.hits ?? [];
+  const showBest = best && ["term", "cancer", "explainer", "section"].includes(best.kind);
+  const list = showBest ? rest : r?.hits ?? [];
+  const enc = encodeURIComponent(asked);
   return (
-    <div className="max-w-3xl">
-      <form role="search" onSubmit={(e) => { e.preventDefault(); run(); }} className="flex flex-col gap-3 sm:flex-row"><label className="sr-only" htmlFor="q">Search</label><input id="q" type="search" value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} className="input" placeholder="Ask a question or type a word" autoComplete="off" /><button className="btn btn-main" disabled={busy}>Search</button></form>
-      <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter results">
-        {[["", "Everything"], ["topic", "Health information"], ["term", "Medical words"], ["faq", "Questions"]].map(([k, t]) => <button key={k} type="button" aria-pressed={kind === k} className={chip(kind === k)} onClick={() => { setKind(k); run(q, k, specialty); }}>{t}</button>)}
-        {specialties.map((s) => <button key={s.slug} type="button" aria-pressed={specialty === s.slug} className={chip(specialty === s.slug)} onClick={() => { const n = specialty === s.slug ? "" : s.slug; setSpecialty(n); run(q, kind, n); }}>{s.name}</button>)}
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-16">
+      <div className="min-w-0">
+        <form role="search" onSubmit={(e) => { e.preventDefault(); run(); }} className="flex flex-col gap-3 sm:flex-row"><label className="sr-only" htmlFor="q">Search</label><input id="q" type="search" value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} className="input" placeholder="Ask a question or type a word, for example: is jaundice a sign of cancer" autoComplete="off" /><button className="btn btn-main" disabled={busy}>Search</button></form>
+        <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="Filter results">
+          {FILTERS.map(([k, t]) => <button key={k} type="button" aria-pressed={kind === k} className={chip(kind === k)} onClick={() => { setKind(k); run(q, k, system); }}>{t}</button>)}
+          <label className="ml-auto flex items-center gap-2 text-[15px]"><span className="font-semibold">Body system</span><select value={system} onChange={(e) => { setSystem(e.target.value); run(q, kind, e.target.value); }} className="input !min-h-11 !w-auto py-0"><option value="">Any</option>{systems.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+        </div>
+        <div aria-live="polite" className="mt-8">
+          {r?.error && <p className="text-alert">{r.error}</p>}
+          {r && !r.error && r.suggestion && <p className="mb-4">Did you mean <button type="button" className="link min-h-8 cursor-pointer" onClick={() => run(r.suggestion!)}>{r.suggestion}</button>?</p>}
+          {r && !r.error && !r.hits.length && <div className="rounded-box bg-mist p-6"><h2 className="text-xl">Nothing found for “{asked}”</h2><p className="mt-2">Try fewer or simpler words, or remove a filter. If you are worried about a symptom, use the <Link className="link" href="/assessment">symptom check</Link> or see a health worker.</p></div>}
+          {r && r.hits.length > 0 && <p className="mb-4 text-[15px] text-soft">{r.hits.length} results{r.intent ? `, focused on ${r.intent}` : ""}</p>}
+          {showBest && <Link href={best.url} className="group mb-6 block rounded-box border-[1.5px] border-brand/30 bg-mist p-6 hover:border-brand"><span className="tag bg-paper text-brand">Best match · {r!.kinds[best.kind]}</span><span className="mt-3 block font-head text-2xl font-semibold">{best.title}</span><span className="mt-2 block text-lg">{best.summary}</span><span className="mt-4 inline-flex items-center gap-1.5 font-semibold text-brand">Read more <ArrowRight className="arrow size-4" aria-hidden /></span></Link>}
+          {list.length > 0 && <ul className="border-b border-line">{list.map((h) => { const ext = external(h.url); const inner = <span><span className="block text-lg font-semibold group-hover:underline">{h.title}{ext && <ArrowSquareOut className="ml-1 inline size-4" aria-hidden />}</span><span className="block text-soft">{h.summary}</span><span className="mt-1 block text-[14px] text-soft">{r!.kinds[h.kind]}{h.specialty && `, ${specialties.find((s) => s.slug === h.specialty)?.name.toLowerCase() ?? ""}`}</span></span>;
+            return <li key={h.id}>{ext ? <a href={h.url} target="_blank" rel="noopener noreferrer" className="row group">{inner}<span className="sr-only"> (opens in a new tab)</span></a> : <Link href={h.url} className="row group">{inner}</Link>}</li>; })}</ul>}
+        </div>
       </div>
-      <div aria-live="polite" className="mt-8">
-        {r?.error && <p className="text-alert">{r.error}</p>}
-        {r && !r.error && r.suggestion && <p className="mb-4">Did you mean <button type="button" className="link min-h-8 cursor-pointer" onClick={() => run(r.suggestion!)}>{r.suggestion}</button>?</p>}
-        {r && !r.error && !r.hits.length && <div className="rounded-box bg-mist p-6"><h2 className="text-xl">Nothing found for “{asked}”</h2><p className="mt-2">Try fewer or simpler words, or remove a filter. If you are worried about a symptom, see a health worker.</p></div>}
-        {r && r.hits.length > 0 && <ul className="border-b border-line">{r.hits.map((h) => <li key={h.id}><Link href={h.url} className="row group"><span><span className="block text-lg font-semibold group-hover:underline">{h.title}</span><span className="block text-soft">{h.summary}</span><span className="mt-1 block text-[14px] text-soft">{r.kinds[h.kind]}{h.specialty && `, ${specialties.find((s) => s.slug === h.specialty)?.name.toLowerCase()}`}</span></span></Link></li>)}</ul>}
-      </div>
+      <aside className="space-y-6">
+        <div className="rounded-box bg-deep p-6 text-white"><BookOpen weight="duotone" className="size-7 text-sky" aria-hidden /><h2 className="mt-3 text-lg">Research and trials</h2>
+          {asked ? <><p className="mt-2 text-[15px] text-white/80">Look for studies on “{asked}” in trusted research databases. These open on other websites and send them your search words.</p>
+            <ul className="mt-4 space-y-2">{[["PubMed", `https://pubmed.ncbi.nlm.nih.gov/?term=${enc}+cancer`], ["Europe PMC", `https://europepmc.org/search?query=${enc}%20cancer`], ["Cochrane Library", `https://www.cochranelibrary.com/search?text=${enc}`], ["ClinicalTrials.gov", `https://clinicaltrials.gov/search?cond=${enc}`]].map(([t, u]) => <li key={t}><a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1.5 font-semibold text-sky underline underline-offset-4">{t}<ArrowSquareOut className="size-4" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></a></li>)}</ul></>
+            : <p className="mt-2 text-[15px] text-white/80">After you search, links to PubMed, Europe PMC, Cochrane and ClinicalTrials.gov appear here.</p>}
+        </div>
+        <div className="rounded-box bg-mist p-6"><h2 className="text-lg">Browse instead</h2><ul className="mt-3 space-y-1"><li><Link className="link" href="/knowledge">All cancer types</Link></li><li><Link className="link" href="/dictionary">Cancer dictionary A to Z</Link></li><li><Link className="link" href="/resources">Sources we use</Link></li></ul></div>
+      </aside>
     </div>
   );
 }

@@ -8,9 +8,11 @@ import { saveRegistration } from "@/app/actions";
 import { requireUser } from "@/server/auth/current";
 import { can, isStaff, ROLES } from "@/server/permissions";
 import { getSpecialties } from "@/server/content";
+import { PatientHome } from "./patient-home";
 export const metadata = { title: "My account" };
 export default async function Page() {
   const { user } = await requireUser(), clinician = can(user.role, "records.view_assigned");
+  if (user.role === "PATIENT") return <PatientHome user={user} />;
   const [given, [reg], specs] = await Promise.all([db.select().from(consents).where(eq(consents.userId, user.id)).orderBy(desc(consents.givenAt)), db.select().from(practitioners).where(eq(practitioners.userId, user.id)), getSpecialties()]);
   const box = "rounded-box bg-paper p-6 sm:p-8";
   return (

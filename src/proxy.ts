@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PRIVATE = /^\/(account|staff|sign-in|register|setup|confirm|new-password|forgot-password|two-step|api)(\/|$)/;
+const PRIVATE = /^\/(account|staff|clinic|sign-in|register|setup|confirm|new-password|forgot-password|two-step|api)(\/|$)/;
 
 /** Adds a fresh security policy to every page, and keeps private pages out of caches and search engines. */
 export function proxy(req: NextRequest) {

@@ -14,6 +14,7 @@ const config: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite"],
   outputFileTracingIncludes: { "/**": ["./preview-db.tar.gz", "./node_modules/@electric-sql/pglite/dist/*.{wasm,data,js,tar.gz}"] },
   poweredByHeader: false,
+  experimental: { serverActions: { bodySizeLimit: "5mb" } }, // medical documents up to 4 MB
   headers: async () => [{ source: "/(.*)", headers }],
 };
 export default config;

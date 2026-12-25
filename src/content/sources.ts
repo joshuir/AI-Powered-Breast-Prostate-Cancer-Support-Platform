@@ -1,4 +1,4 @@
-export type SourceSeed = { key: string; organisation: string; title: string; url: string; published: string | null };
+export type SourceSeed = { key: string; organisation: string; title: string; url: string; published: string | null; checked?: string };
 export const CHECKED_ON = "2026-12-24";
 const NCI = "National Cancer Institute";
 export const SOURCES: SourceSeed[] = [
@@ -22,3 +22,34 @@ export const SOURCES: SourceSeed[] = [
   { key: "christie-mscc", organisation: "The Christie NHS Foundation Trust", title: "Spinal cord compression: what to look out for", url: "https://www.christie.nhs.uk/your-treatment-and-care/services/metastatic-spinal-cord-compression-mscc/information-for-mscc-patients/spinal-cord-compression-what-to-look-out-for", published: null },
   { key: "uhs-retention", organisation: "University Hospitals Sussex NHS Foundation Trust", title: "Lower urinary tract symptoms for men", url: "https://www.uhsussex.nhs.uk/resources/lower-urinary-tract-symptoms-luts-for-men/", published: null },
 ];
+
+// Added for the Cancer Knowledge Centre. Each link was opened and confirmed on this date.
+const NEW = "2026-12-25", NHS = "NHS (UK National Health Service)", WHO = "World Health Organization";
+const nhs = (key: string, slug: string, title: string): SourceSeed => ({ key, organisation: NHS, title, url: `https://www.nhs.uk/conditions/${slug}/`, published: null, checked: NEW });
+const nci = (key: string, path: string, title: string): SourceSeed => ({ key, organisation: NCI, title, url: `https://www.cancer.gov/${path}`, published: null, checked: NEW });
+const who = (key: string, slug: string, title: string): SourceSeed => ({ key, organisation: WHO, title, url: `https://www.who.int/news-room/fact-sheets/detail/${slug}`, published: null, checked: NEW });
+SOURCES.push(
+  nhs("nhs-cancer", "cancer", "Cancer"), nhs("nhs-cervical", "cervical-cancer", "Cervical cancer"), nhs("nhs-lung", "lung-cancer", "Lung cancer"), nhs("nhs-bowel", "bowel-cancer", "Bowel cancer"),
+  nhs("nhs-liver", "liver-cancer", "Liver cancer"), nhs("nhs-stomach", "stomach-cancer", "Stomach cancer"), nhs("nhs-oesophageal", "oesophageal-cancer", "Oesophageal cancer"), nhs("nhs-pancreatic", "pancreatic-cancer", "Pancreatic cancer"),
+  nhs("nhs-ovarian", "ovarian-cancer", "Ovarian cancer"), nhs("nhs-womb", "womb-cancer", "Womb (uterus) cancer"), nhs("nhs-bladder", "bladder-cancer", "Bladder cancer"), nhs("nhs-kidney", "kidney-cancer", "Kidney cancer"),
+  nhs("nhs-testicular", "testicular-cancer", "Testicular cancer"), nhs("nhs-melanoma", "melanoma-skin-cancer", "Melanoma skin cancer"), nhs("nhs-nonmelanoma", "non-melanoma-skin-cancer", "Non-melanoma skin cancer"), nhs("nhs-mouth", "mouth-cancer", "Mouth cancer"),
+  nhs("nhs-laryngeal", "laryngeal-cancer", "Laryngeal cancer"), nhs("nhs-thyroid", "thyroid-cancer", "Thyroid cancer"), nhs("nhs-brain", "brain-tumours", "Brain tumours"), nhs("nhs-aml", "acute-myeloid-leukaemia", "Acute myeloid leukaemia"),
+  nhs("nhs-all", "acute-lymphoblastic-leukaemia", "Acute lymphoblastic leukaemia"), nhs("nhs-cll", "chronic-lymphocytic-leukaemia", "Chronic lymphocytic leukaemia"), nhs("nhs-cml", "chronic-myeloid-leukaemia", "Chronic myeloid leukaemia"), nhs("nhs-hodgkin", "hodgkin-lymphoma", "Hodgkin lymphoma"),
+  nhs("nhs-nonhodgkin", "non-hodgkin-lymphoma", "Non-Hodgkin lymphoma"), nhs("nhs-myeloma", "multiple-myeloma", "Myeloma"), nhs("nhs-bone", "bone-cancer", "Bone cancer"), nhs("nhs-sarcoma", "soft-tissue-sarcoma", "Soft tissue sarcoma"),
+  nhs("nhs-penile", "penile-cancer", "Penile cancer"), nhs("nhs-vulval", "vulval-cancer", "Vulval cancer"), nhs("nhs-cervical-screening", "cervical-screening", "Cervical screening"), nhs("nhs-bowel-screening", "bowel-cancer-screening", "Bowel cancer screening"),
+  nhs("nhs-chemotherapy", "chemotherapy", "Chemotherapy"), nhs("nhs-radiotherapy", "radiotherapy", "Radiotherapy"),
+  nci("nci-cervical", "types/cervical", "Cervical cancer"), nci("nci-lung", "types/lung", "Lung cancer"), nci("nci-colorectal", "types/colorectal", "Colorectal cancer: patient version"), nci("nci-liver", "types/liver", "Liver and bile duct cancer"),
+  nci("nci-stomach", "types/stomach", "Stomach cancer"), nci("nci-esophageal", "types/esophageal", "Esophageal cancer"), nci("nci-pancreatic", "types/pancreatic", "Pancreatic cancer and pancreatic neuroendocrine tumor"), nci("nci-ovarian", "types/ovarian", "Ovarian cancer"),
+  nci("nci-uterine", "types/uterine", "Uterine cancer"), nci("nci-bladder", "types/bladder", "Bladder cancer"), nci("nci-kidney", "types/kidney", "Kidney (renal cell) cancer: patient version"), nci("nci-testicular", "types/testicular", "Testicular cancer"),
+  nci("nci-skin", "types/skin", "Skin cancer (including melanoma): patient version"), nci("nci-headneck", "types/head-and-neck", "Head and neck cancer: patient version"), nci("nci-thyroid", "types/thyroid", "Thyroid cancer"), nci("nci-brain", "types/brain", "Brain tumors: patient version"),
+  nci("nci-leukemia", "types/leukemia", "Leukemia: patient version"), nci("nci-lymphoma", "types/lymphoma", "Lymphoma: patient version"), nci("nci-myeloma", "types/myeloma", "Plasma cell neoplasms (including multiple myeloma): patient version"), nci("nci-sarcoma", "types/soft-tissue-sarcoma", "Soft tissue sarcoma: patient version"),
+  nci("nci-bone", "types/bone", "Bone cancer: patient version"), nci("nci-penile", "types/penile", "Penile cancer"), nci("nci-vulvar", "types/vulvar", "Vulvar cancer"), nci("nci-retinoblastoma", "types/retinoblastoma", "Retinoblastoma: patient version"),
+  nci("nci-childhood", "types/childhood-cancers", "Childhood cancers"), nci("nci-kaposi", "types/soft-tissue-sarcoma/patient/kaposi-treatment-pdq", "Kaposi sarcoma treatment"), nci("nci-child-nhl", "types/lymphoma/patient/child-nhl-treatment-pdq", "Childhood non-Hodgkin lymphoma treatment"),
+  nci("nci-what-is-cancer", "about-cancer/understanding/what-is-cancer", "What is cancer?"), nci("nci-staging", "about-cancer/diagnosis-staging/staging", "Cancer staging"), nci("nci-treatment-types", "about-cancer/treatment/types", "Types of cancer treatment"), nci("nci-screening", "about-cancer/screening", "Cancer screening"),
+  who("who-cancer", "cancer", "Cancer: fact sheet"), who("who-cervical", "cervical-cancer", "Cervical cancer: fact sheet"), who("who-colorectal", "colorectal-cancer", "Colorectal cancer: fact sheet"), who("who-lung", "lung-cancer", "Lung cancer: fact sheet"),
+  who("who-children", "cancer-in-children", "Childhood cancer: fact sheet"), who("who-hepb", "hepatitis-b", "Hepatitis B: fact sheet"), who("who-hepc", "hepatitis-c", "Hepatitis C: fact sheet"), who("who-hpv", "human-papilloma-virus-and-cancer", "Human papillomavirus and cancer: fact sheet"),
+  who("who-tobacco", "tobacco", "Tobacco and nicotine: fact sheet"), who("who-alcohol", "alcohol", "Alcohol: fact sheet"), who("who-obesity", "obesity-and-overweight", "Obesity and overweight: fact sheet"), who("who-uv", "ultraviolet-radiation", "Ultraviolet radiation: fact sheet"),
+  who("who-oral", "oral-health", "Oral health: fact sheet"), who("who-palliative", "palliative-care", "Palliative care: fact sheet"), who("who-hiv", "hiv-aids", "HIV and AIDS: fact sheet"),
+  { key: "iarc-burden", organisation: "International Agency for Research on Cancer", title: "Global cancer burden growing, amidst mounting need for services", url: "https://www.iarc.who.int/news-events/global-cancer-burden-growing-amidst-mounting-need-for-services/", published: "1 February 2024", checked: NEW },
+  { key: "iarc-gco", organisation: "International Agency for Research on Cancer", title: "Global Cancer Observatory: Cancer Today", url: "https://gco.iarc.who.int/today", published: null, checked: NEW },
+);

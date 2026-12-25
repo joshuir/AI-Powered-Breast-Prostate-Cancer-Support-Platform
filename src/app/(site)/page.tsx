@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
+import { eq } from "drizzle-orm";
+import { ArrowRight, ArrowUpRight, BookOpenText, Books, Heartbeat, Stethoscope } from "@phosphor-icons/react/dist/ssr";
+import { HeroField } from "@/components/hero-field";
+import { SearchBox } from "@/components/search";
+import { db } from "@/db";
+import { articles, glossary, sources } from "@/db/schema";
+import { directory } from "@/server/booking";
 import { AiBox, AiTag, DoctorBox, DoctorTag, JsonLd, RowLink, abs } from "@/components/ui";
 import { accountsOpen } from "@/db";
 import { BRAND } from "@/content/brand";
@@ -12,24 +18,33 @@ const START: Record<string, [string, string][]> = {
 export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
-  const [specs, faqs] = await Promise.all([getSpecialties(), getFaqs()]);
+  const [specs, faqs, cancers, terms, refs, docs] = await Promise.all([getSpecialties(), getFaqs(), db.$count(articles, eq(articles.kind, "cancer")), db.$count(glossary), db.$count(sources), directory()]);
+  const stats = { cancers, terms, sources: refs };
   const people = [...new Set((await Promise.all(specs.map((s) => getItems(s.id)))).flat().filter((i) => i.kind === "practitioner_type").map((i) => i.label))];
   return (
     <>
       <JsonLd data={{ "@type": "Organization", name: BRAND.name, url: abs("/"), description: BRAND.tagline, areaServed: BRAND.country }} />
       <JsonLd data={{ "@type": "FAQPage", mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.question, acceptedAnswer: { "@type": "Answer", text: f.answer } })) }} />
 
-      <section className="wrap grid items-center gap-12 pb-20 pt-10 lg:min-h-[calc(100dvh-112px)] lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-14">
-        <div>
-          <h1 className="enter">Breast and prostate cancer care, connected</h1>
-          <p className="enter mt-6 max-w-[46ch] text-xl text-soft" style={{ "--i": 1 } as React.CSSProperties}>For patients and specialists in Ghana. AI helps organise your symptoms and records. A qualified doctor makes every medical decision.</p>
-          <div className="enter mt-8 flex flex-col gap-3 sm:flex-row" style={{ "--i": 2 } as React.CSSProperties}><Link href="/register" className="btn btn-main">Create an account</Link><Link href="#centres" className="btn btn-line">Read about symptoms</Link></div>
-        </div>
-        <div className="rounded-[28px] bg-mist p-4 sm:p-7" role="group" aria-label="Example of how AI notes are checked by a doctor">
-          <p className="enter mb-4 text-[15px] font-semibold text-soft" style={{ "--i": 2 } as React.CSSProperties}>Example with a made-up patient</p>
-          <div className="enter ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-brand p-4 text-white" style={{ "--i": 3 } as React.CSSProperties}>I found a lump in my left breast three weeks ago. It does not hurt.</div>
-          <div className="enter mt-4" style={{ "--i": 5 } as React.CSSProperties}><AiBox><AiTag /><p className="mt-3">Painless lump, left breast, three weeks. Family history not given. <span className="strike">Routine appointment suggested.</span></p></AiBox></div>
-          <div className="enter mt-4" style={{ "--i": 9 } as React.CSSProperties}><DoctorBox><DoctorTag>Checked by a breast specialist</DoctorTag><p className="mt-3">Changed to an <strong>urgent</strong> appointment. Please bring any earlier scans, and ask your family about breast or ovarian cancer.</p></DoctorBox></div>
+      <section aria-labelledby="hero-title" className="relative isolate overflow-hidden bg-deep text-white">
+        <div aria-hidden className="kc-grid absolute inset-0 -z-10" />
+        <div className="absolute inset-0 -z-10"><HeroField /></div>
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(10,13,20,.15)_0%,rgba(10,13,20,.55)_45%,#0a0d14_100%)] lg:bg-[linear-gradient(90deg,#0a0d14_0%,rgba(10,13,20,.88)_36%,rgba(10,13,20,0)_68%)]" />
+        <div className="wrap pointer-events-none flex min-h-[calc(100dvh-72px)] flex-col justify-end gap-10 pb-10 pt-[300px] sm:pt-[340px] lg:justify-center lg:py-24">
+          <div className="pointer-events-auto max-w-[860px]">
+            <p className="enter flex items-center gap-2.5 text-[15px] font-semibold text-sky"><span aria-hidden className="relative flex size-2.5"><span className="absolute inset-0 rounded-full bg-sky motion-safe:animate-ping" /><span className="relative size-2.5 rounded-full bg-sky" /></span>Cancer information and care for Ghana</p>
+            <h1 id="hero-title" className="enter mt-5 text-[clamp(2.7rem,1.5rem+4.2vw,4.9rem)] leading-[0.98]" style={{ "--i": 1 } as React.CSSProperties}>Understand cancer.<br /><span className="text-sky">Act early.</span></h1>
+            <p className="enter mt-6 max-w-[42ch] text-lg text-white/80 sm:text-xl" style={{ "--i": 2 } as React.CSSProperties}>Sourced answers on {stats.cancers} cancers, a symptom check that knows when to send you to a doctor, and specialists you can book.</p>
+            <div className="enter mt-8 max-w-[560px]" style={{ "--i": 3 } as React.CSSProperties}><SearchBox dark placeholder="Search a cancer, symptom, test or word" /></div>
+          </div>
+          <nav aria-label="Start here" className="enter pointer-events-auto grid grid-cols-2 gap-px overflow-hidden rounded-box bg-white/12 ring-1 ring-white/12 backdrop-blur-md lg:max-w-[920px] lg:grid-cols-4" style={{ "--i": 4 } as React.CSSProperties}>
+            {([["Knowledge Centre", `${stats.cancers} cancer types`, "/knowledge", Books], ["Symptom check", "Guidance in minutes", "/assessment", Heartbeat], ["Find a specialist", "Online or in person", "/specialists", Stethoscope], ["Dictionary", `${stats.terms} medical words`, "/dictionary", BookOpenText]] as const).map(([t, d, h, Icon]) => (
+              <Link key={h} href={h} className="group flex min-h-[104px] flex-col justify-between gap-3 bg-deep/70 p-4 transition-colors hover:bg-white/10 sm:p-5">
+                <span className="flex items-center justify-between"><Icon weight="duotone" className="size-7 text-sky" aria-hidden /><ArrowUpRight className="size-5 text-white/50 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" aria-hidden /></span>
+                <span><strong className="block font-head text-[1.05rem]">{t}</strong><span className="text-[14px] text-white/65">{d}</span></span>
+              </Link>))}
+          </nav>
+          <p className="pointer-events-auto text-[14px] text-white/60">Not for emergencies. In Ghana call <a href="tel:112" className="font-semibold text-white underline underline-offset-4">112</a>. Every page cites {stats.sources} sources including WHO, IARC and the NHS.</p>
         </div>
       </section>
 
@@ -47,24 +62,24 @@ export default async function Home() {
       </section>
 
       <section className="sect wrap">
-        <div className="max-w-[60ch]"><h2>How an assessment moves from you to a doctor</h2><p className="mt-4 text-lg text-soft">Dashed boxes are always AI. Solid boxes are always a named health professional. The assessment opens after doctors have checked and approved it.</p></div>
+        <div className="max-w-[60ch]"><h2>How an assessment moves from you to a doctor</h2><p className="mt-4 text-lg text-soft">Dashed boxes are always AI. Solid boxes are always a named health professional. Its safety rules are written from medical guidance and are waiting for clinical approval.</p></div>
         <ol className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
           {([["You describe", "Answer questions in your own words. Each one depends on your last answer.", false], ["AI prepares notes", "It lists symptoms, risk factors and what is missing. It never says you have cancer.", true], ["A doctor reviews", "They read your answers and records, and correct the AI where needed.", false], ["You get a plan", "Your doctor explains the next step: an appointment, a test or a referral.", false]] as const).map(([t, d, ai], i) => (
             <li key={t} className={`rounded-box border-[1.5px] p-6 ${ai ? "border-dashed border-brand/60" : i ? "border-deep" : "border-transparent bg-mist"}`}><span className="font-head text-3xl font-semibold text-brand">{i + 1}</span><h3 className="mt-6">{t}</h3><p className="mt-2 text-soft">{d}</p></li>))}
         </ol>
-        <Link href="/how-it-works" className="link mt-8 inline-flex min-h-11 items-center gap-2">What the AI can and cannot do <ArrowRight className="arrow size-4" aria-hidden /></Link>
+        <div className="mt-8 flex flex-wrap items-center gap-6"><Link href="/assessment" className="btn btn-main">Start a symptom check</Link><Link href="/how-it-works" className="link inline-flex min-h-11 items-center gap-2">What the AI can and cannot do <ArrowRight className="arrow size-4" aria-hidden /></Link></div>
       </section>
 
       <section className="bg-deep text-white">
         <div className="wrap sect grid gap-12 lg:grid-cols-2 lg:gap-20">
-          <div><h2>Specialists checked before they see patients</h2><p className="mt-4 max-w-[48ch] text-lg text-white/80">Every clinician’s professional registration is confirmed by a clinical administrator. No specialists have joined yet, so no profiles are shown.</p><Link href="/professionals" className="btn mt-8 bg-sky text-ink hover:bg-white">See how doctors join</Link></div>
+          <div><h2>Specialists checked before they see patients</h2><p className="mt-4 max-w-[48ch] text-lg text-white/80">Every clinician’s professional registration is confirmed by a clinical administrator before their profile appears. {docs.length ? `${docs.length} specialist${docs.length > 1 ? "s" : ""} can be booked now, online or in person.` : "Profiles appear here as specialists join."}</p><div className="mt-8 flex flex-wrap gap-3"><Link href="/specialists" className="btn bg-sky text-ink hover:bg-white">Find a specialist</Link><Link href="/professionals" className="btn bg-white/10 text-white hover:bg-white/20">How doctors join</Link></div></div>
           <ul className="grid content-start sm:grid-cols-2 sm:gap-x-10">{people.map((p) => <li key={p} className="border-t border-white/20 py-4 font-head text-lg">{p}</li>)}</ul>
         </div>
       </section>
 
       <section className="sect wrap grid gap-12 lg:grid-cols-2 lg:gap-20">
-        <div><h2>Appointments and records in one place</h2><p className="mt-4 max-w-[50ch] text-lg text-soft">You will be able to book online or in-person visits, keep scans and reports together, and message your assigned doctor. These tools are being built and tested with made-up patients first.</p></div>
-        <ul className="border-b border-line">{[["Patient and staff accounts", accountsOpen], ["Sourced health information and search", true], ["Medical records and assigned doctors", false], ["AI-assisted symptom assessment", false], ["Appointments and secure messages", false]].map(([t, ready]) => <li key={t as string} className="row"><span className="font-semibold">{t}</span><span className={`tag ${ready ? "bg-sky text-ink" : "bg-mist text-soft"}`}>{ready ? "Ready to test" : "Coming later"}</span></li>)}</ul>
+        <div><h2>Your care in one secure place</h2><p className="mt-4 max-w-[50ch] text-lg text-soft">A patient account keeps your symptom checks, scans and reports, appointments and your doctor&apos;s notes together. Only you and the clinicians you share with can open them, and every look is logged.</p><Link href={accountsOpen ? "/register" : "/how-it-works"} className="btn btn-main mt-8">{accountsOpen ? "Create a patient account" : "How it works"}</Link></div>
+        <ul className="border-b border-line">{[["Book, move or cancel appointments", "/specialists"], ["Keep scans and reports, encrypted", "/privacy"], ["See your doctor's reviews and notes", "/how-it-works"], ["Reminders before every visit", "/specialists"], ["Download all your information", "/privacy"]].map(([t, h]) => <li key={t}><Link href={h} className="row group font-semibold">{t}<ArrowRight className="arrow size-5 text-brand" aria-hidden /></Link></li>)}</ul>
       </section>
 
       <section id="questions" className="bg-mist">

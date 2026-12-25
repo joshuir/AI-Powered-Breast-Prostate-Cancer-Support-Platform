@@ -11,9 +11,10 @@ import { getSpecialties } from "@/server/content";
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const [s, specs, h] = await Promise.all([current(), getSpecialties(), headers()]);
   const mine = s ? (isStaff(s.user.role) ? "/staff" : "/account") : null, ga = process.env.GA_ID || undefined;
-  const links: [string, string][] = [...specs.map((x): [string, string] => [x.name, `/${x.slug}`]), ["How it works", "/how-it-works"], ["Resources", "/resources"], ["Contact", "/contact"]];
+  const links: [string, string][] = [["Cancer types", "/knowledge"], ["Dictionary", "/dictionary"], ["Symptom check", "/assessment"], ["Specialists", "/specialists"], ["How it works", "/how-it-works"]];
   const foot: [string, [string, string][]][] = [
-    ["Health information", [...specs.map((x): [string, string] => [x.centreName, `/${x.slug}`]), ["All resources", "/resources"], ["Search", "/search"]]],
+    ["Health information", [["Knowledge Centre", "/knowledge"], ["Cancer dictionary", "/dictionary"], ...specs.map((x): [string, string] => [x.centreName, `/${x.slug}`]), ["All resources", "/resources"], ["Search", "/search"]]],
+    ["Care", [["Symptom check", "/assessment"], ["Find a specialist", "/specialists"], ["My account", "/account"]]],
     ["Platform", [["About", "/about"], ["How AI assessment works", "/how-it-works"], ["For professionals", "/professionals"], ["Contact", "/contact"]]],
     ["Your protection", [["Clinical safety", "/safety"], ["Privacy", "/privacy"], ["Terms", "/terms"]]],
   ];
@@ -30,7 +31,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       </header>
       <main id="main" tabIndex={-1} className="outline-none">{children}</main>
       <footer className="bg-deep text-white">
-        <div className="wrap grid gap-12 py-16 md:grid-cols-[1.5fr_1fr_1fr_1fr]">
+        <div className="wrap grid gap-12 py-16 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr]">
           <div><Logo light /><p className="mt-4 max-w-[34ch] text-white/80">In an emergency in Ghana, call <a href={`tel:${BRAND.emergency}`} className="font-semibold text-sky underline underline-offset-4">{BRAND.emergency}</a>. Do not wait for an online reply.</p></div>
           {foot.map(([t, ls]) => <nav key={t} aria-label={t}><h2 className="font-sans text-[15px] font-semibold tracking-normal text-white/70">{t}</h2><ul className="mt-3 space-y-1">{ls.map(([a, b]) => <li key={b}><Link href={b} className="inline-flex min-h-9 items-center hover:underline">{a}</Link></li>)}{t === "Your protection" && ga && <li><ConsentLink /></li>}</ul></nav>)}
         </div>

@@ -6,7 +6,7 @@ const live = process.env.SITE_INDEXABLE === "true";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:4200"),
   title: { default: `${BRAND.name} | ${BRAND.tagline}`, template: `%s | ${BRAND.name}` },
-  description: "Clear, sourced information on breast and prostate cancer, and one secure place for patients and specialists in Ghana.",
+  description: "Sourced information on 30 cancer types, a careful symptom check, and verified cancer specialists you can book in Ghana.",
   openGraph: { type: "website", siteName: BRAND.name, locale: "en_GB" },
   twitter: { card: "summary_large_image" },
   robots: live ? undefined : { index: false, follow: false },

@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { careAssignments, practitioners, users } from "@/db/schema";
 import { audit } from "./audit";
+import { sameWorld } from "./worlds";
 import { can, type Role } from "./permissions";
 
 /**
@@ -18,7 +19,8 @@ export async function canOpenRecord(actor: { id: string; name: string; role: Rol
       .innerJoin(practitioners, eq(practitioners.userId, careAssignments.practitionerId))
       .innerJoin(users, eq(users.id, careAssignments.patientId))
       .where(and(eq(careAssignments.patientId, patientId), eq(careAssignments.practitionerId, actor.id), isNull(careAssignments.endedAt)));
-    allowed = Boolean(row?.v);
+    // Real and fictional people never mix, even if an assignment were created by mistake.
+    allowed = Boolean(row?.v) && (await sameWorld(actor.id, patientId));
   }
   await audit({ actor, action: allowed ? "record.opened" : "record.refused", subject: ["patient", patientId] });
   return allowed;

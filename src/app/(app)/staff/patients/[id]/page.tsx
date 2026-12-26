@@ -16,11 +16,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   await requireUser("care.assign");
   const id = (await params).id;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [p] = await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(and(eq(users.id, id), eq(users.role, "PATIENT")));
+  const [p] = await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(and(eq(users.id, id), eq(users.role, "PATIENT"), eq(users.demo, false)));
   if (!p) notFound();
   const [team, docs, areas] = await Promise.all([
     db.select({ id: careAssignments.id, doc: careAssignments.practitionerId, since: careAssignments.startedAt, area: specialties.name }).from(careAssignments).innerJoin(specialties, eq(specialties.id, careAssignments.specialtyId)).where(and(eq(careAssignments.patientId, id), isNull(careAssignments.endedAt))),
-    db.select({ id: users.id, name: users.name, title: practitioners.title, profession: practitioners.profession }).from(practitioners).innerJoin(users, eq(users.id, practitioners.userId)).where(and(isNotNull(practitioners.verifiedAt), eq(users.status, "ACTIVE"))).orderBy(asc(users.name)),
+    db.select({ id: users.id, name: users.name, title: practitioners.title, profession: practitioners.profession }).from(practitioners).innerJoin(users, eq(users.id, practitioners.userId)).where(and(isNotNull(practitioners.verifiedAt), eq(users.status, "ACTIVE"), eq(users.demo, false))).orderBy(asc(users.name)),
     db.select({ id: specialties.id, name: specialties.name }).from(specialties).orderBy(asc(specialties.name)),
   ]);
   const names = await namesOf(team.map((t) => t.doc)), taken = new Set(team.map((t) => t.doc));

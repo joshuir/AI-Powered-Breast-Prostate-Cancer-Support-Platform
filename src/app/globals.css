@@ -28,9 +28,6 @@
 .theme-black { --accent: #10141d; --tint: #e8ebf1; --dark: #0a0d14; }
 @layer components {
   .wrap { width: min(100% - 40px, 1200px); margin-inline: auto; }
-  /* Homepage panels run to the screen edge while their text stays on the page's left line. */
-  .centre-half { padding-inline: 20px; }
-  @media (min-width: 768px) { .centre-half { padding-inline: 40px; } .centre-half:nth-of-type(odd) { padding-left: max(20px, (100vw - 1200px) / 2); } }
   .btn { @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-ctl px-5 font-semibold; transition: background-color .18s, transform .12s, box-shadow .18s; }
   .btn:active { transform: scale(.98); }
   .btn:disabled { opacity: .6; cursor: progress; }
@@ -44,6 +41,7 @@
   .link:hover { text-decoration-color: currentColor; }
   .input { @apply min-h-12 w-full rounded-ctl bg-paper px-4 text-ink; border: 1.5px solid #8794aa; font-size: 17px; }
   .input:focus { outline: 3px solid color-mix(in srgb, var(--accent, var(--color-brand)) 35%, transparent); outline-offset: 0; border-color: var(--accent, var(--color-brand)); }
+  .input[type="file"] { padding-block: 9px; }
   .input[aria-invalid="true"] { border-color: var(--color-alert); }
   .row { @apply flex items-center justify-between gap-4 border-t border-line py-4; }
   .arrow { transition: transform .2s cubic-bezier(.2,.8,.2,1); }

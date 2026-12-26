@@ -11,10 +11,15 @@ import * as schema from "./schema";
 /**
  * With DATABASE_URL set, this is the real database.
  * Without it, the public pages run on a small built-in copy, loaded fresh each time the server starts.
- * Nothing entered there would last, so accounts and forms stay closed (see `accountsOpen`).
+ * Nothing entered there would last, so real accounts and forms stay closed (see `accountsOpen`).
+ * The fictional demo accounts work in both (see `demoOn` and src/server/demo.ts).
  */
 const url = process.env.DATABASE_URL;
 export const accountsOpen = Boolean(url);
+/** Demo accounts are on while this is a test version. They stop at launch, or with DEMO_ACCOUNTS=off. */
+export const demoOn = process.env.DEMO_ACCOUNTS !== "off" && process.env.SITE_INDEXABLE !== "true";
+/** Signed-in pages have data to work with. Without a real database, anyone signed in is a demo account. */
+export const dataOpen = accountsOpen || demoOn;
 
 type Store = { __sql?: postgres.Sql; __lite?: PGlite };
 const store = globalThis as unknown as Store;

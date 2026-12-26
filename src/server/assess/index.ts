@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
-import { accountsOpen, db } from "@/db";
+import { dataOpen, db } from "@/db";
 import { assessments, careAssignments } from "@/db/schema";
 import { DURATIONS, EMERGENCIES, RISKS, SYMPTOMS, type Answers } from "@/content/assessment";
 import { seal } from "@/server/auth/crypto";
@@ -36,7 +36,7 @@ export async function runAssessment(input: unknown, viewer: { id: string; name: 
   const at = new Date().toISOString();
   const result: Result = { saved: false, urgency: engine.urgency, engine, text, mode, model, at };
   await count("assessments", engine.urgency);
-  if (viewer?.role === "PATIENT" && accountsOpen) {
+  if (viewer?.role === "PATIENT" && dataOpen) {
     const [row] = await db.insert(assessments).values({ patientId: viewer.id, urgency: engine.urgency, mode, model: model ?? null, sealed: seal(JSON.stringify({ answers: a, engine, text })) }).returning({ id: assessments.id });
     result.id = row.id; result.saved = true;
     await audit({ actor: viewer, action: "assessment.saved", subject: ["assessment", row.id], detail: { urgency: engine.urgency, mode } });

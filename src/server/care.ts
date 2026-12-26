@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
-import { db } from "@/db";
+import { accountsOpen, db } from "@/db";
+import { isSeeded } from "./demo";
 import { appointments, assessments, careAssignments, clinicalNotes, documents, documentReviews, followUps, notifications, practitioners, profiles, specialties, users } from "@/db/schema";
 import { open } from "./auth/crypto";
 import { canOpenRecord } from "./records";
@@ -21,7 +22,7 @@ export async function record(patientId: string, opts: { forPatient: boolean }) {
     db.select({ id: documents.id, kind: documents.kind, name: documents.name, mime: documents.mime, size: documents.size, note: documents.note, uploadedBy: documents.uploadedBy, createdAt: documents.createdAt, studyDate: documents.studyDate, bodyPart: documents.bodyPart }).from(documents).where(eq(documents.patientId, patientId)).orderBy(desc(documents.createdAt)),
     db.select().from(clinicalNotes).where(opts.forPatient ? and(eq(clinicalNotes.patientId, patientId), eq(clinicalNotes.shared, true)) : eq(clinicalNotes.patientId, patientId)).orderBy(desc(clinicalNotes.createdAt)),
     db.select().from(followUps).where(eq(followUps.patientId, patientId)).orderBy(asc(followUps.dueOn)),
-    db.select({ id: careAssignments.id, practitionerId: careAssignments.practitionerId, startedAt: careAssignments.startedAt, specialty: specialties.name, profession: practitioners.profession }).from(careAssignments).innerJoin(specialties, eq(specialties.id, careAssignments.specialtyId)).leftJoin(practitioners, eq(practitioners.userId, careAssignments.practitionerId)).where(and(eq(careAssignments.patientId, patientId), isNull(careAssignments.endedAt))),
+    db.select({ id: careAssignments.id, practitionerId: careAssignments.practitionerId, startedAt: careAssignments.startedAt, specialty: specialties.name, area: specialties.slug, profession: practitioners.profession }).from(careAssignments).innerJoin(specialties, eq(specialties.id, careAssignments.specialtyId)).leftJoin(practitioners, eq(practitioners.userId, careAssignments.practitionerId)).where(and(eq(careAssignments.patientId, patientId), isNull(careAssignments.endedAt))),
   ]);
   const reviews = docs.length ? await db.select().from(documentReviews).where(inArray(documentReviews.documentId, docs.map((d) => d.id))).orderBy(asc(documentReviews.createdAt)) : [];
   const names = await namesOf([...reviews.map((r) => r.authorId), ...appts.map((a) => a.practitionerId), ...notes.map((n) => n.authorId), ...care.map((c) => c.practitionerId), ...docs.map((d) => d.uploadedBy), ...follow.map((f) => f.createdBy), ...assess.flatMap((a) => (a.reviewedBy ? [a.reviewedBy] : []))]);
@@ -87,6 +88,9 @@ export async function readDocument(id: string, actor: Actor) {
   const allowed = actor.role === "PATIENT" ? d.patientId === actor.id : await canOpenRecord(actor, d.patientId);
   if (!allowed) return null;
   const rows = await db.select().from(documentReviews).where(eq(documentReviews.documentId, id)).orderBy(desc(documentReviews.createdAt));
+  // Without a database, a file added to the demo exists only in this server's memory, so it goes into the page itself.
+  let inline: string | undefined;
+  if (!accountsOpen && !isSeeded(id)) { const [f] = await db.select({ data: documents.data }).from(documents).where(eq(documents.id, id)); inline = `data:${d.mime};base64,${safeOpen(f.data)}`; }
   const names = await namesOf([d.uploadedBy, d.patientId, ...rows.map((r) => r.authorId)]);
-  return { doc: d, names, reviews: rows.map((r) => ({ id: r.id, authorId: r.authorId, createdAt: r.createdAt, body: safeOpen(r.body), marks: r.marks ? (JSON.parse(safeOpen(r.marks) || "[]") as Mark[]) : [] })) };
+  return { doc: d, names, inline, reviews: rows.map((r) => ({ id: r.id, authorId: r.authorId, createdAt: r.createdAt, body: safeOpen(r.body), marks: r.marks ? (JSON.parse(safeOpen(r.marks) || "[]") as Mark[]) : [] })) };
 }

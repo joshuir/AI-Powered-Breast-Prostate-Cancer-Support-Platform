@@ -1,16 +1,21 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
-import { accountsOpen, db } from "@/db";
-import { appointments, assessments, availability, careAssignments, clinicalNotes, consents, documentReviews, documents, followUps, notifications, practitioners, profiles, specialties, users } from "@/db/schema";
+import { dataOpen, db } from "@/db";
+import { appointments, assessments, availability, careAssignments, clinicalNotes, consents, documentReviews, documents, followUps, notifications, photos, practitioners, profiles, specialties, users } from "@/db/schema";
 import { requireUser } from "@/server/auth/current";
 import { seal } from "@/server/auth/crypto";
 import { audit } from "@/server/audit";
 import { canOpenRecord } from "@/server/records";
 import { notify } from "@/server/notify";
-import { slotOpen } from "@/server/booking";
+import { openSlots, slotOpen } from "@/server/booking";
+import { planReminders, runDue, savePrefs } from "@/server/reminders";
+import { sameWorld } from "@/server/worlds";
+import { REMINDER_TIMES } from "@/content/reminders";
+import { readSession } from "@/server/auth/service";
+import { sessionToken } from "@/server/auth/current";
 import { can } from "@/server/permissions";
 import { dayTime } from "@/components/ui";
 import { CANCERS } from "@/content/cancers";
@@ -24,7 +29,7 @@ const when = (d: Date) => dayTime(d);
 
 // ---------- patient profile ----------
 export async function saveProfile(_: FormState, form: FormData): Promise<FormState> {
-  if (!accountsOpen) return closed;
+  if (!dataOpen) return closed;
   const { user } = await requireUser();
   if (user.role !== "PATIENT") return { message: "Only patients have a health profile." };
   const p = z.object({
@@ -45,7 +50,7 @@ async function careTeam(patientId: string) {
 
 /** The health profile is sealed. It needs the patient's consent, which they can withdraw (that deletes it). */
 export async function saveHealth(_: FormState, form: FormData): Promise<FormState> {
-  if (!accountsOpen) return closed;
+  if (!dataOpen) return closed;
   const { user } = await requireUser();
   if (user.role !== "PATIENT") return { message: "Only patients have a health profile." };
   const raw = Object.fromEntries(form);
@@ -65,7 +70,7 @@ export async function saveHealth(_: FormState, form: FormData): Promise<FormStat
   return { ok: true, message: "Saved. Your care team can see the changes." };
 }
 export async function withdrawHealthConsent(form: FormData) {
-  if (!accountsOpen) return;
+  if (!dataOpen) return;
   const { user } = await requireUser();
   if (user.role !== "PATIENT" || form.get("confirm") !== "on") return;
   await db.update(consents).set({ withdrawnAt: new Date() }).where(and(eq(consents.userId, user.id), eq(consents.kind, "health_data"), isNull(consents.withdrawnAt)));
@@ -85,7 +90,7 @@ const TYPES: Record<string, (b: Uint8Array) => boolean> = {
   "application/dicom": (b) => String.fromCharCode(...b.slice(128, 132)) === "DICM",
 };
 export async function uploadDocument(_: FormState, form: FormData): Promise<FormState> {
-  if (!accountsOpen) return closed;
+  if (!dataOpen) return closed;
   const { user } = await requireUser();
   const patientId = String(form.get("patientId") || user.id);
   const mine = user.role === "PATIENT" && patientId === user.id;
@@ -112,7 +117,7 @@ export async function uploadDocument(_: FormState, form: FormData): Promise<Form
 }
 /** A clinician's feedback on a document, with optional numbered marks on an image. */
 export async function reviewDocument(_: FormState, form: FormData): Promise<FormState> {
-  if (!accountsOpen) return closed;
+  if (!dataOpen) return closed;
   const { user } = await requireUser("records.write_assigned");
   const id = uuid.safeParse(form.get("documentId"));
   if (!id.success) return { message: "Document not found." };
@@ -141,12 +146,13 @@ export async function deleteDocument(form: FormData) {
 // ---------- appointments ----------
 const Book = z.object({ practitionerId: uuid, start: z.string().datetime(), mode: z.enum(["VIRTUAL", "IN_PERSON"], { error: "Choose online or in person" }), reason: z.string().trim().max(500).default(""), share: z.string().optional(), replaces: uuid.optional().or(z.literal("")) });
 export async function bookAppointment(_: FormState, form: FormData): Promise<FormState> {
-  if (!accountsOpen) return closed;
+  if (!dataOpen) return closed;
   const { user } = await requireUser();
   if (user.role !== "PATIENT") return { message: "Only patient accounts can book appointments." };
   const p = Book.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const { practitionerId, mode, reason, share, replaces } = p.data, start = new Date(p.data.start);
+  if (!(await sameWorld(user.id, practitionerId))) return { message: "This specialist cannot be booked from this account." };
   const slot = await slotOpen(practitionerId, start, mode);
   if (!slot) return { message: "That time is no longer available. Please choose another." };
   const [doc] = await db.select({ location: practitioners.location, cancers: practitioners.cancers }).from(practitioners).where(eq(practitioners.userId, practitionerId));
@@ -174,8 +180,10 @@ export async function bookAppointment(_: FormState, form: FormData): Promise<For
   }
   await audit({ actor: user, action: replaces ? "appointment.rescheduled" : "appointment.booked", subject: ["appointment", id], detail: { practitioner: practitionerId, shared: Boolean(share) } });
   const t = when(start), how = mode === "VIRTUAL" ? "online" : "in person";
+  if (replaces) await planReminders(replaces); // clears the old ones
+  await planReminders(id);
   await notify(user.id, replaces ? "Appointment moved" : "Appointment confirmed", `Your ${how} appointment is booked for ${t} (Accra time).`, "/account/appointments");
-  await notify(practitionerId, replaces ? "A patient moved an appointment" : "New appointment booked", `A patient booked an ${how} appointment for ${t} (Accra time).`, "/clinic/schedule");
+  await notify(practitionerId, replaces ? "A patient moved an appointment" : "New appointment booked", `A patient booked an ${how} appointment for ${t} (Accra time).`, `/clinic/appointments#a-${id}`);
   redirect(`/account/appointments?booked=${id}`);
 }
 export async function cancelAppointment(_: FormState, form: FormData): Promise<FormState> {
@@ -184,10 +192,11 @@ export async function cancelAppointment(_: FormState, form: FormData): Promise<F
   const [a] = await db.update(appointments).set({ status: "CANCELLED", cancelledBy: user.id, cancelReason: why || null })
     .where(and(eq(appointments.id, id), eq(appointments.status, "CONFIRMED"), user.role === "PATIENT" ? eq(appointments.patientId, user.id) : eq(appointments.practitionerId, user.id))).returning();
   if (!a) return { message: "This appointment cannot be cancelled." };
+  await planReminders(id);
   await audit({ actor: user, action: "appointment.cancelled", subject: ["appointment", id] });
   const other = user.role === "PATIENT" ? a.practitionerId : a.patientId;
-  await notify(other, "Appointment cancelled", `The appointment on ${when(a.startsAt)} (Accra time) was cancelled${user.role === "PATIENT" ? " by the patient" : " by the clinician. Please book another time"}.`, user.role === "PATIENT" ? "/clinic/schedule" : "/account/appointments");
-  revalidatePath("/account/appointments"); revalidatePath("/clinic/schedule"); revalidatePath("/clinic");
+  await notify(other, "Appointment cancelled", `The appointment on ${when(a.startsAt)} (Accra time) was cancelled${user.role === "PATIENT" ? " by the patient" : " by the clinician. Please book another time"}.`, user.role === "PATIENT" ? "/clinic/appointments" : "/account/appointments");
+  revalidatePath("/account/appointments"); revalidatePath("/clinic", "layout");
   return { ok: true, message: "Cancelled" };
 }
 export async function updateAppointment(_: FormState, form: FormData): Promise<FormState> {
@@ -198,15 +207,72 @@ export async function updateAppointment(_: FormState, form: FormData): Promise<F
   if (!a) return { message: "This appointment cannot be changed." };
   await audit({ actor: user, action: "appointment.updated", subject: ["appointment", a.id], detail: { status: a.status } });
   if (p.data.videoLink && a.status === "CONFIRMED") await notify(a.patientId, "Video link added", `The link for your online appointment on ${when(a.startsAt)} is ready.`, "/account/appointments", { email: true });
-  revalidatePath("/clinic/schedule");
+  await planReminders(a.id);
+  revalidatePath("/clinic", "layout");
   return { ok: true, message: "Saved" };
 }
+/** The doctor moves a booking to another of their open times. The patient is told straight away. */
+export async function moveAppointment(_: FormState, form: FormData): Promise<FormState> {
+  const { user } = await requireUser("records.view_assigned");
+  const p = z.object({ id: uuid, start: z.string().datetime("Choose a new time") }).safeParse(Object.fromEntries(form));
+  if (!p.success) return errors(p.error);
+  const mine = and(eq(appointments.id, p.data.id), eq(appointments.practitionerId, user.id), eq(appointments.status, "CONFIRMED"));
+  const [a] = await db.select().from(appointments).where(mine);
+  if (!a) return { message: "This appointment cannot be moved." };
+  const slot = (await openSlots(user.id)).find((s) => s.start === p.data.start && s.modes.includes(a.mode));
+  if (!slot) return { message: "That time is no longer open. Please choose another." };
+  try { if (!(await db.update(appointments).set({ startsAt: new Date(slot.start), endsAt: new Date(slot.end) }).where(mine).returning()).length) return { message: "This appointment cannot be moved." }; }
+  catch { return { message: "That time clashes with another booking. Please choose another." }; }
+  await planReminders(a.id);
+  await audit({ actor: user, action: "appointment.rescheduled", subject: ["appointment", a.id] });
+  await notify(a.patientId, "Your doctor moved your appointment", `Your appointment on ${when(a.startsAt)} is now on ${when(new Date(slot.start))} (Accra time). If that does not suit you, you can change or cancel it.`, "/account/appointments");
+  revalidatePath("/clinic", "layout"); revalidatePath("/account/appointments");
+  return { ok: true, message: "Moved. The patient has been told." };
+}
 
-// ---------- notifications ----------
+// ---------- profile photograph ----------
+/** The browser crops the photo to a small square JPEG first, which also removes any location stored in it. */
+export async function savePhoto(form: FormData): Promise<FormState> {
+  if (!dataOpen) return closed;
+  const { user } = await requireUser(), f = form.get("photo");
+  if (!(f instanceof File) || !f.size) return { message: "Choose a photo first." };
+  if (f.size > 300 * 1024) return { message: "That photo is too large." };
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  if (!TYPES["image/jpeg"](bytes)) return { message: "Choose a photo in JPEG, PNG or WebP format." };
+  const row = { data: seal(Buffer.from(bytes).toString("base64")), updatedAt: new Date() };
+  await db.insert(photos).values({ userId: user.id, ...row }).onConflictDoUpdate({ target: photos.userId, set: row });
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Photo saved" };
+}
+export async function removePhoto(): Promise<FormState> {
+  const { user } = await requireUser();
+  await db.delete(photos).where(eq(photos.userId, user.id));
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Photo removed" };
+}
+
+// ---------- notifications and reminders ----------
+export async function saveReminders(_: FormState, form: FormData): Promise<FormState> {
+  if (!dataOpen) return closed;
+  const { user } = await requireUser();
+  const minutes = REMINDER_TIMES.map(([m]) => m).filter((m) => form.get(`m-${m}`) === "on"), inApp = form.get("inApp") === "on", email = form.get("email") === "on";
+  if (minutes.length && !inApp && !email) return { message: "Choose at least one way to be reminded, or untick every time to turn reminders off." };
+  await savePrefs(user.id, { minutes, inApp, email });
+  revalidatePath("/account", "layout");
+  return { ok: true, message: minutes.length ? "Saved. Your upcoming appointments use these reminders." : "Saved. Appointment reminders are off." };
+}
+/** Asked every minute by an open page. It does not count as activity, so it never keeps someone signed in. */
+export async function checkReminders(since: string): Promise<{ unread: number; fresh: { id: string; title: string; body: string; url: string | null }[] } | null> {
+  const s = dataOpen ? await readSession(await sessionToken(), { touch: false }) : null, from = new Date(since);
+  if (s?.stage !== "READY" || isNaN(+from)) return null;
+  await runDue(s.user.id);
+  const waiting = await db.select().from(notifications).where(and(eq(notifications.userId, s.user.id), isNull(notifications.readAt))).orderBy(desc(notifications.createdAt)).limit(100);
+  return { unread: waiting.length, fresh: waiting.filter((n) => n.createdAt > from).slice(0, 3).map(({ id, title, body, url }) => ({ id, title, body, url })) };
+}
 export async function readAll() {
   const { user } = await requireUser();
   await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
-  revalidatePath("/account/notifications");
+  revalidatePath("/account/notifications"); revalidatePath("/account", "layout"); revalidatePath("/clinic", "layout");
 }
 
 // ---------- clinician record work ----------
@@ -277,7 +343,7 @@ export async function saveHours(_: FormState, form: FormData): Promise<FormState
   }
   await db.transaction(async (tx) => { await tx.delete(availability).where(eq(availability.practitionerId, user.id)); if (rows.length) await tx.insert(availability).values(rows); });
   await audit({ actor: user, action: "availability.saved", subject: ["user", user.id], detail: { days: rows.length } });
-  revalidatePath("/clinic/schedule");
+  revalidatePath("/clinic", "layout");
   return { ok: true, message: rows.length ? "Opening hours saved. Existing bookings are kept." : "All opening hours removed. Existing bookings are kept." };
 }
 export async function saveDoctorProfile(_: FormState, form: FormData): Promise<FormState> {
@@ -286,7 +352,7 @@ export async function saveDoctorProfile(_: FormState, form: FormData): Promise<F
   if (!reg) return { message: "Add your professional registration on My account first." };
   const slugs = new Set(CANCERS.map((c) => c.slug));
   const p = z.object({ title: z.enum(["Dr", "Prof", "Mr", "Mrs", "Ms", "Nurse", ""]), bio: z.string().trim().max(800), location: z.string().trim().max(160), languages: z.string().trim().max(120),
-    qualifications: z.string().trim().max(200), experienceYears: z.string().regex(/^(|\d{1,2})$/, "Years, as a number"), affiliations: z.string().trim().max(400) }).safeParse(Object.fromEntries(form));
+    qualifications: z.string().trim().max(200), experienceYears: z.string().regex(/^(|\d{1,2})$/, "Years, as a number"), affiliations: z.string().trim().max(400), certifications: z.string().trim().max(800).default("") }).safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const cancers = form.getAll("cancers").map(String).filter((c) => slugs.has(c)).slice(0, 12);
   const languages = p.data.languages.split(",").map((l) => l.trim()).filter(Boolean).slice(0, 8);
@@ -296,9 +362,10 @@ export async function saveDoctorProfile(_: FormState, form: FormData): Promise<F
   if (publish && !reg.verifiedAt) return { message: "Your profile can be published after a clinical administrator confirms your registration." };
   if (publish && (!p.data.bio || !cancers.length)) return { message: "Add a short biography and at least one area of expertise before publishing." };
   const affiliations = p.data.affiliations.split(/\n|;/).map((l) => l.trim()).filter(Boolean).slice(0, 6);
-  await db.update(practitioners).set({ qualifications: p.data.qualifications, experienceYears: p.data.experienceYears ? Number(p.data.experienceYears) : null, affiliations, title: p.data.title || "Dr", bio: p.data.bio, location: p.data.location, languages: languages.length ? languages : ["English"], cancers, offersVirtual: virtual, offersInPerson: inPerson, published: publish }).where(eq(practitioners.userId, user.id));
+  const certifications = p.data.certifications.split(/\n/).map((l) => l.trim().slice(0, 160)).filter(Boolean).slice(0, 10);
+  await db.update(practitioners).set({ certifications, qualifications: p.data.qualifications, experienceYears: p.data.experienceYears ? Number(p.data.experienceYears) : null, affiliations, title: p.data.title || "Dr", bio: p.data.bio, location: p.data.location, languages: languages.length ? languages : ["English"], cancers, offersVirtual: virtual, offersInPerson: inPerson, published: publish }).where(eq(practitioners.userId, user.id));
   await audit({ actor: user, action: "practitioner.profile_saved", subject: ["user", user.id], detail: { published: publish } });
-  revalidatePath("/clinic/profile"); revalidatePath("/specialists");
+  revalidatePath("/clinic", "layout"); revalidatePath("/specialists");
   return { ok: true, message: publish ? "Saved and shown in the specialist directory" : "Saved. Your profile is hidden from patients." };
 }
 
@@ -308,7 +375,7 @@ export async function assignCare(_: FormState, form: FormData): Promise<FormStat
   const p = z.object({ patientId: uuid, practitionerId: z.string().uuid("Choose a clinician"), specialtyId: z.string().uuid("Choose an area") }).safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const [[pt], [doc]] = await Promise.all([db.select().from(users).where(and(eq(users.id, p.data.patientId), eq(users.role, "PATIENT"))), db.select().from(practitioners).where(eq(practitioners.userId, p.data.practitionerId))]);
-  if (!pt || !doc?.verifiedAt) return { message: "Choose a patient and a clinician whose registration is confirmed." };
+  if (!pt || !doc?.verifiedAt || !(await sameWorld(pt.id, doc.userId))) return { message: "Choose a patient and a clinician whose registration is confirmed." };
   const [open] = await db.select().from(careAssignments).where(and(eq(careAssignments.patientId, pt.id), eq(careAssignments.practitionerId, doc.userId), isNull(careAssignments.endedAt)));
   if (open) return { message: "This clinician is already assigned to this patient." };
   const [c] = await db.insert(careAssignments).values({ ...p.data, assignedBy: user.id }).returning({ id: careAssignments.id });

@@ -20,6 +20,7 @@ export const users = pgTable("users", {
   mfaSecret: text("mfa_secret"), // encrypted
   mfaEnabledAt: at("mfa_enabled_at"),
   mfaLastStep: integer("mfa_last_step"), // stops a code being used twice
+  demo: boolean("demo").notNull().default(false), // fictional account. Never mixes with real people (see src/server/demo.ts)
   createdAt: created(),
 }, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
 
@@ -137,6 +138,7 @@ export const practitioners = pgTable("practitioners", {
   offersInPerson: boolean("offers_in_person").notNull().default(true),
   published: boolean("published").notNull().default(false),
   qualifications: text("qualifications").notNull().default(""), // e.g. MBChB, FWACS
+  certifications: jsonb("certifications").$type<string[]>().notNull().default([]), // e.g. ESMO certification, with the year
   experienceYears: integer("experience_years"),
   affiliations: jsonb("affiliations").$type<string[]>().notNull().default([]), // hospitals they work at
 });
@@ -352,6 +354,32 @@ export const appointments = pgTable("appointments", {
   videoLink: text("video_link").notNull().default(""),
   cancelledBy: uuid("cancelled_by").references(() => users.id),
   cancelReason: text("cancel_reason"),
-  reminderSentAt: at("reminder_sent_at"),
+  reminderSentAt: at("reminder_sent_at"), // no longer used: see `reminders`
   createdAt: created(),
 }, (t) => [index("appt_patient_idx").on(t.patientId, t.startsAt), index("appt_practitioner_idx").on(t.practitionerId, t.startsAt)]);
+
+/** One row for each reminder a person should get about an appointment. Rebuilt by planReminders in src/server/reminders.ts. */
+export const reminders = pgTable("reminders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  appointmentId: uuid("appointment_id").notNull().references(() => appointments.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  minutes: integer("minutes").notNull(), // how long before the appointment
+  dueAt: at("due_at").notNull(),
+  sentAt: at("sent_at"),
+  emailId: text("email_id"), // set when the email provider already holds this email and will send it on time
+}, (t) => [uniqueIndex("reminders_once_idx").on(t.appointmentId, t.userId, t.minutes), index("reminders_due_idx").on(t.dueAt)]);
+
+/** No row means the defaults in src/content/reminders.ts. */
+export const reminderPrefs = pgTable("reminder_prefs", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  minutes: jsonb("minutes").$type<number[]>().notNull(),
+  inApp: boolean("in_app").notNull().default(true),
+  email: boolean("email").notNull().default(true),
+});
+
+/** Profile photographs: a small square JPEG made in the browser, sealed like other personal data. */
+export const photos = pgTable("photos", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  data: text("data").notNull(),
+  updatedAt: at("updated_at").notNull().defaultNow(),
+});

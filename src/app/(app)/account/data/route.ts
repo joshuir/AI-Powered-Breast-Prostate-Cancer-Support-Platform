@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { accountsOpen, db } from "@/db";
+import { dataOpen, db } from "@/db";
 import { auditLog, consents, practitioners } from "@/db/schema";
 import { audit } from "@/server/audit";
 import { requireUser } from "@/server/auth/current";
@@ -10,7 +10,7 @@ export async function GET() {
   const { user } = await requireUser();
   const [agreed, registration, activity] = await Promise.all([db.select().from(consents).where(eq(consents.userId, user.id)), db.select().from(practitioners).where(eq(practitioners.userId, user.id)), db.select({ action: auditLog.action, at: auditLog.createdAt }).from(auditLog).where(eq(auditLog.actorId, user.id))]);
   let health: object | undefined;
-  if (user.role === "PATIENT" && accountsOpen) {
+  if (user.role === "PATIENT" && dataOpen) {
     const r = await record(user.id, { forPatient: true }), name = (id: string | null | undefined) => (id ? r.names.get(id) ?? null : null);
     const checks = await Promise.all(r.assessments.map((a) => readAssessment(a.id, user)));
     health = {

@@ -12,7 +12,7 @@ const APP_URL = process.env.APP_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_UR
 const config: NextConfig = {
   env: { APP_URL },
   serverExternalPackages: ["@electric-sql/pglite"],
-  outputFileTracingIncludes: { "/**": ["./preview-db.tar.gz", "./node_modules/@electric-sql/pglite/dist/*.{wasm,data,js,tar.gz}"] },
+  outputFileTracingIncludes: { "/**": ["./preview-db.tar.gz", "./preview-db.key", "./node_modules/@electric-sql/pglite/dist/*.{wasm,data,js,tar.gz}"] },
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "5mb" } }, // medical documents up to 4 MB
   headers: async () => [{ source: "/(.*)", headers }],

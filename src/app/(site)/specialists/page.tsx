@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, MapPin, Stethoscope, VideoCamera } from "@phosphor-icons/react/dist/ssr";
 import { accountsOpen } from "@/db";
+import { Avatar } from "@/components/avatar";
+import { photosOf } from "@/server/photos";
+import { current } from "@/server/auth/current";
 import { PageHead } from "@/components/ui";
 import { CANCERS } from "@/content/cancers";
 import { directory, nextOpen } from "@/server/booking";
@@ -10,9 +13,9 @@ const NAME = new Map(CANCERS.map((c) => [c.slug, c.name]));
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ cancer?: string; mode?: string }> }) {
   const { cancer = "", mode = "" } = await searchParams;
-  const all = await directory();
+  const s = await current(), all = await directory(s?.user.demo);
   const list = all.filter((d) => (!cancer || d.cancers.includes(cancer)) && (mode !== "virtual" || d.virtual) && (mode !== "in-person" || d.inPerson));
-  const next = await nextOpen(list.map((d) => d.id));
+  const [next, photos] = await Promise.all([nextOpen(list.map((d) => d.id)), photosOf(list.map((d) => d.id))]);
   const used = CANCERS.filter((c) => all.some((d) => d.cancers.includes(c.slug)));
   return (<>
     <PageHead title="Find a specialist" crumbs={[["Home", "/"]]}>Every specialist here has a professional registration confirmed by our clinical team. Book online video or in-person appointments.</PageHead>
@@ -23,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
         <button className="btn btn-main">Show specialists</button>
       </form>}
       {list.length ? <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">{list.map((d) => <li key={d.id}><Link href={`/specialists/${d.id}`} className="group flex h-full flex-col rounded-box border-[1.5px] border-line bg-paper p-6 transition-colors hover:border-deep">
-        <div className="flex items-center gap-4"><span aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-deep text-lg font-bold text-white">{d.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")}</span><span><strong className="block text-lg">{d.title} {d.name}</strong><span className="text-soft">{d.profession}{d.experienceYears ? ` · ${d.experienceYears} years` : ""}</span>{d.qualifications && <span className="block text-[14px] text-soft">{d.qualifications}</span>}</span></div>
+        <div className="flex items-center gap-4"><Avatar name={d.name} src={photos.get(d.id)} /><span><strong className="block text-lg">{d.title} {d.name}</strong><span className="text-soft">{d.profession}{d.experienceYears ? ` · ${d.experienceYears} years` : ""}</span>{d.qualifications && <span className="block text-[14px] text-soft">{d.qualifications}</span>}</span></div>
         <p className="mt-4 line-clamp-3 text-[15px] text-soft">{d.bio}</p>
         <p className="mt-4 flex flex-wrap gap-1.5">{d.cancers.slice(0, 4).map((c) => <span key={c} className="tag bg-mist text-ink">{NAME.get(c) ?? c}</span>)}{d.cancers.length > 4 && <span className="tag bg-mist text-soft">+{d.cancers.length - 4}</span>}</p>
         <p className="mt-4 rounded-ctl bg-mist px-3 py-2 text-[15px]">{next.get(d.id) ? <><strong>Next available:</strong> {new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Accra" }).format(new Date(next.get(d.id)!.start))}</> : "No open times in the next two weeks"}</p>

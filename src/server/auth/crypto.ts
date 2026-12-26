@@ -20,7 +20,10 @@ export async function checkPassword(pw: string, stored: string | null | undefine
   return same && Boolean(stored);
 }
 
+/** Without a database only fictional demo records exist, in memory, so a key that lasts as long as they do is enough. */
+const memory = globalThis as unknown as { __memoryKey?: Buffer };
 const encKey = () => {
+  if (!process.env.DATABASE_URL) return (memory.__memoryKey ??= randomBytes(32));
   const k = Buffer.from(process.env.APP_ENCRYPTION_KEY ?? "", "base64");
   if (k.length !== 32) throw new Error("APP_ENCRYPTION_KEY must be 32 bytes, base64");
   return k;

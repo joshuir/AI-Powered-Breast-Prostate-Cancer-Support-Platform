@@ -10,8 +10,9 @@ import * as auth from "@/server/auth/service";
 import { clientIp, cookieName, current, requireUser, sessionToken, setSessionCookie } from "@/server/auth/current";
 import { allow } from "@/server/auth/rate";
 import { audit } from "@/server/audit";
+import { runAssessment, type Result as AssessResult } from "@/server/assess";
 import { count } from "@/server/counts";
-import { isStaff, ROLES, type Role } from "@/server/permissions";
+import { isClinician, isStaff, ROLES, type Role } from "@/server/permissions";
 
 export type FormState = { ok?: boolean; message?: string; errors?: Record<string, string>; values?: Record<string, string>; codes?: string[] };
 const name = z.string().trim().min(2, "Enter your full name").max(120, "Use 120 characters or fewer");
@@ -29,7 +30,7 @@ function parse<T extends z.ZodRawShape>(shape: T, form: FormData) {
   for (const i of r.error.issues) errors[String(i.path[0])] ??= i.message;
   return { state: { errors, values, message: "Please check the marked answers." } as FormState };
 }
-const home = (role: Role) => (isStaff(role) ? "/staff" : "/account");
+const home = (role: Role) => (isClinician(role) ? "/clinic" : isStaff(role) ? "/staff" : "/account");
 
 export async function register(_: FormState, form: FormData): Promise<FormState> {
   const p = parse({ name, email, password, terms: z.literal("on", { error: "Tick this box to continue" }), health: z.literal("on", { error: "Tick this box to continue" }) }, form);
@@ -100,6 +101,13 @@ export async function contact(_: FormState, form: FormData): Promise<FormState> 
   return { ok: true };
 }
 
+/** The symptom check form. The same work as POST /api/assessment, with the same limit. */
+export async function checkSymptoms(answers: unknown): Promise<{ result?: AssessResult; error?: string }> {
+  if (!(await allow(`assess:${await clientIp()}`, 12, 60))) return { error: "Too many checks in a short time. Please wait an hour. If you are worried, see a health worker." };
+  const s = await current(), r = await runAssessment(answers, s?.stage === "READY" ? s.user : null);
+  return r.ok ? { result: r.result } : { error: r.error };
+}
+
 // Staff
 export async function invite(_: FormState, form: FormData): Promise<FormState> {
   const { user } = await requireUser("staff.manage");
@@ -123,6 +131,7 @@ export async function saveRegistration(_: FormState, form: FormData): Promise<Fo
   const text = (m: string) => z.string().trim().min(2, m).max(120);
   const p = parse({ profession: text("Enter your profession"), registrationBody: text("Enter the registration body"), registrationNumber: text("Enter your registration number") }, form);
   if (!p.data) return p.state;
+  if (user.demo) return { message: "This is a demo account, so its registration cannot be changed.", values: p.values };
   const row = { ...p.data, verifiedAt: null, verifiedBy: null }; // any change must be checked again
   await db.insert(practitioners).values({ userId: user.id, ...row }).onConflictDoUpdate({ target: practitioners.userId, set: row });
   await audit({ actor: user, action: "practitioner.details_saved", subject: ["user", user.id] });

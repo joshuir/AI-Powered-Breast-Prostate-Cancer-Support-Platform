@@ -14,15 +14,15 @@ export function Stat({ label, value, href }: { label: string; value: React.React
   return href ? <Link href={href} className="group block rounded-box bg-paper p-5 hover:ring-[1.5px] hover:ring-ink">{inner}</Link> : <div className="rounded-box bg-paper p-5">{inner}</div>;
 }
 
-export function ApptLine({ a, who, href }: { a: { startsAt: Date; mode: string; status: string; location: string; videoLink: string }; who: string; href?: string }) {
+export function ApptLine({ a, who, href, staff }: { a: { startsAt: Date; mode: string; status: string; location: string; videoLink: string }; who: string; href?: string; staff?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
         <strong className="block">{dayTime(a.startsAt)} <span className="font-normal text-soft">Accra time</span></strong>
-        <span className="flex items-center gap-1.5 text-[15px] text-soft">{a.mode === "VIRTUAL" ? <VideoCamera className="size-4" aria-hidden /> : <MapPin className="size-4" aria-hidden />}{a.mode === "VIRTUAL" ? "Online" : "In person"} with {who}{a.mode === "IN_PERSON" && a.location ? `, ${a.location}` : ""}</span>
-        {a.mode === "VIRTUAL" && a.status === "CONFIRMED" && (a.videoLink ? <a href={a.videoLink} target="_blank" rel="noopener noreferrer" className="link text-[15px]">Join the video call<span className="sr-only"> (opens in a new tab)</span></a> : <span className="text-[15px] text-soft">The video link will appear here before the appointment.</span>)}
+        <span className="flex gap-1.5 text-[15px] text-soft">{a.mode === "VIRTUAL" ? <VideoCamera className="mt-1 size-4 shrink-0" aria-hidden /> : <MapPin className="mt-1 size-4 shrink-0" aria-hidden />}<span>{a.mode === "VIRTUAL" ? "Online" : "In person"} with {who}{a.mode === "IN_PERSON" && a.location ? `, ${a.location}` : ""}</span></span>
+        {a.mode === "VIRTUAL" && a.status === "CONFIRMED" && (a.videoLink ? <a href={a.videoLink} target="_blank" rel="noopener noreferrer" className="link text-[15px]">Join the video call<span className="sr-only"> (opens in a new tab)</span></a> : <span className="text-[15px] text-soft">{staff ? "No video link yet. Add it under Appointments." : "The video link will appear here before the appointment."}</span>)}
       </div>
-      <div className="flex items-center gap-3"><StatusTag s={a.status} />{href && <Link href={href} aria-label="Open" className="grid size-10 place-items-center rounded-full hover:bg-mist"><ArrowRight className="size-5" aria-hidden /></Link>}</div>
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3"><StatusTag s={a.status} />{href && <Link href={href} aria-label={`Open ${who}`} className="-my-2 grid size-11 place-items-center rounded-full hover:bg-mist"><ArrowRight className="size-5" aria-hidden /></Link>}</div>
     </div>
   );
 }

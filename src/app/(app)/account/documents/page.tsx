@@ -4,7 +4,7 @@ import { box, bytes, Empty } from "@/components/care";
 import { Field, Form, Submit } from "@/components/form";
 import { day } from "@/components/ui";
 import { deleteDocument, uploadDocument } from "@/app/care-actions";
-import { accountsOpen } from "@/db";
+import { dataOpen } from "@/db";
 import { requireUser } from "@/server/auth/current";
 import { DOC_KINDS } from "@/content/records";
 import { record } from "@/server/care";
@@ -12,7 +12,7 @@ export const metadata = { title: "Scans and documents" };
 const Icon = ({ mime }: { mime: string }) => { const I = mime.startsWith("image/") || mime === "application/dicom" ? FileImage : mime === "application/pdf" ? FilePdf : FileText; return <I weight="duotone" className="size-8 shrink-0 text-brand" aria-hidden />; };
 export default async function Page() {
   const { user } = await requireUser();
-  const r = accountsOpen && user.role === "PATIENT" ? await record(user.id, { forPatient: true }) : null;
+  const r = dataOpen && user.role === "PATIENT" ? await record(user.id, { forPatient: true }) : null;
   const sharing = r?.care.length ?? 0;
   return (
     <div className="space-y-6"><h1>Scans and documents</h1>

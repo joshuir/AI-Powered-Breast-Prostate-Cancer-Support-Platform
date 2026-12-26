@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Confidence } from "./disclaimer";
+import { checkSymptoms } from "@/app/actions";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowSquareOut, CheckCircle, FirstAid, Printer, Robot, Siren, Stethoscope, Warning } from "@phosphor-icons/react";
 import { AREAS, DURATIONS, EMERGENCIES, RISKS, SYMPTOMS, URGENCY, type Answers, type Duration, type Sex, type Urgency } from "@/content/assessment";
@@ -40,9 +41,8 @@ export function Assessment({ sources, signedIn, patient, aiOn }: { sources: Src;
   const submit = async () => {
     setBusy(true); setErr("");
     try {
-      const r = await fetch("/api/assessment", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(a) });
-      const j = await r.json();
-      if (!r.ok) setErr(j.error ?? "Something went wrong. Please try again."); else setResult(j);
+      const r = await checkSymptoms(a);
+      if (r.result) setResult(r.result); else setErr(r.error ?? "Something went wrong. Please try again.");
     } catch { setErr("The check could not be completed. Check your connection and try again. If you are worried, see a health worker."); }
     setBusy(false);
   };

@@ -48,7 +48,7 @@ export function BookingPicker({ practitionerId, name, slots, replaces, canBook, 
           <Field label="What would you like to discuss? (optional)" name="reason" rows={2} maxLength={500} hint="Only you and this doctor can read this. It is encrypted." />
           <label className="flex cursor-pointer items-start gap-3 rounded-ctl bg-mist p-4"><input type="checkbox" name="share" defaultChecked className="mt-1 size-5 accent-brand" /><span><strong>Share my record with {name}</strong><span className="block text-[15px] text-soft">Lets them see your health profile, symptom checks, scans and documents. You can stop sharing at any time.</span></span></label>
           <Submit>{replaces ? "Move my appointment" : "Confirm booking"}</Submit>
-          <p className="text-[14px] text-soft">You will get a confirmation now and a reminder the day before.</p>
+          <p className="text-[14px] text-soft">You will get a confirmation now, and reminders before the appointment. You choose when on the Notifications page.</p>
         </Form>
       ) : <div className="rounded-box bg-mist p-5"><p className="font-semibold">Sign in with a patient account to book {longLabel.format(new Date(slot.start))}.</p><div className="mt-4 flex flex-wrap gap-3"><Link href={signInHref} className="btn btn-main">Sign in</Link><Link href="/register" className="btn btn-line">Create an account</Link></div></div>)}
     </div>

@@ -52,11 +52,11 @@ export default async function Home() {
         </div>
       </section>
 
-      <section id="centres" className="wrap grid gap-6 pt-16 md:grid-cols-2 lg:gap-8 lg:pt-24">
+      <section id="centres" className="wrap grid grid-cols-[minmax(0,1fr)] gap-8 pt-16 md:grid-cols-2 lg:gap-10 lg:pt-24">
         <h2 className="sr-only">Breast and prostate cancer information</h2>
         {specs.map((s) => (
-          <div key={s.id} className={`theme-${s.theme} relative flex flex-col overflow-hidden rounded-box p-7 sm:p-10 lg:p-12`} style={{ background: "var(--tint)", color: "var(--dark)" }}>
-            <div className="relative flex flex-1 flex-col">
+          <div key={s.id} className={`theme-${s.theme} flex min-w-0 flex-col rounded-box p-7 sm:p-9 lg:p-12`} style={{ background: "var(--tint)", color: "var(--dark)" }}>
+            <div className="flex flex-1 flex-col">
               <h3 className="text-[clamp(1.7rem,1.3rem+1.5vw,2.5rem)]">{s.centreName}</h3>
               <p className="mt-4 max-w-[36ch] text-lg">{s.intro}</p>
               <ul className="mb-8 mt-8 [&_.row]:border-current/20">{(START[s.slug] ?? []).map(([t, h]) => <RowLink key={h} href={`/${s.slug}/${h}`} title={t} />)}</ul>

@@ -1,5 +1,6 @@
 // Runs before each hosted build: brings the real database up to date, or makes the built-in copy.
 import { rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 const FILE = "preview-db.tar.gz", folder = { migrationsFolder: "drizzle" };
 /** With an OpenAI key, gives every public document an embedding for meaning-based search. Skipped otherwise. */
 async function embedPublic(db: Awaited<typeof import(".")>["db"]) {
@@ -25,13 +26,16 @@ async function main() {
     await migrate(drizzle(lite), folder);
     await seed();
     writeFileSync(FILE, Buffer.from(await (await lite.dumpDataDir("gzip")).arrayBuffer()));
+    writeFileSync("preview-db.key", randomBytes(32)); // signs demo sign-ins, new for every build
     await lite.close();
-    console.log("No DATABASE_URL: built-in copy made. Accounts stay closed.");
+    console.log("No DATABASE_URL: built-in copy made. Real accounts stay closed; the demo accounts work.");
   } else {
     const { migrate } = await import("drizzle-orm/postgres-js/migrator");
     await migrate(db, folder);
     await seed();
     await embedPublic(db);
+    const { demoOn } = await import(".");
+    if (demoOn && process.env.APP_ENCRYPTION_KEY) { const { resetDemo } = await import("@/server/demo"); await resetDemo(); console.log("Demo accounts are ready."); }
     await sql.end();
     console.log("Database is up to date.");
   }

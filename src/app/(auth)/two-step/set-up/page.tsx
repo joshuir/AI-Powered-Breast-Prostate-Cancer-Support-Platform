@@ -10,7 +10,7 @@ export default async function Page() {
   const s = await current();
   if (!s) redirect("/sign-in");
   if (s.stage === "CODE") redirect("/two-step");
-  if (s.user.mfaEnabledAt) redirect("/account");
+  if (s.user.mfaEnabledAt || s.user.demo) redirect("/account");
   const secret = await beginMfa(s.user), label = encodeURIComponent(`${BRAND.name}:${s.user.email}`);
   const qr = await QRCode.toDataURL(`otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(BRAND.name)}`, { margin: 1, width: 220, color: { dark: "#0a0d14" } });
   return <><h1>Turn on two-step sign-in</h1><p className="mt-2 text-soft">Staff need a code from their phone as well as a password.</p>

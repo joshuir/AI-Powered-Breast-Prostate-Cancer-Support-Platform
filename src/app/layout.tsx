@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { BackToTop } from "@/components/back-to-top";
 import { BRAND } from "@/content/brand";
 
 const live = process.env.SITE_INDEXABLE === "true";
@@ -18,6 +19,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
     <html lang="en-GB"><body className="theme-base">
       <a href="#main" className="btn btn-main btn-sm fixed left-4 top-3 z-50 -translate-y-24 focus:translate-y-0">Skip to content</a>
       {children}
+      <BackToTop />
     </body></html>
   );
 }

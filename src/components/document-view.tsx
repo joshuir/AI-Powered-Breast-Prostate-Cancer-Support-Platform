@@ -11,9 +11,9 @@ export function DocumentFile({ d, showMarks = true }: { d: D; showMarks?: boolea
   const href = `/account/documents/${d.doc.id}`;
   return (
     <div className="space-y-3">
-      {isImage(d.doc.mime) ? <MarkedImage src={`${href}?view=1`} alt={`${d.doc.kind}${d.doc.bodyPart ? `, ${d.doc.bodyPart}` : ""}`} marks={showMarks ? d.reviews.find((r) => r.marks.length)?.marks ?? [] : []} />
+      {isImage(d.doc.mime) ? <MarkedImage src={d.inline ?? `${href}?view=1`} alt={`${d.doc.kind}${d.doc.bodyPart ? `, ${d.doc.bodyPart}` : ""}`} marks={showMarks ? d.reviews.find((r) => r.marks.length)?.marks ?? [] : []} />
         : <p className="rounded-box bg-mist p-5">{d.doc.mime === "application/dicom" ? "This is a DICOM scan file. Download it to open in a DICOM viewer; it cannot be shown in the browser yet." : "This is a PDF document."}</p>}
-      <div className="flex flex-wrap gap-2">{d.doc.mime === "application/pdf" && <a href={`${href}?view=1`} target="_blank" rel="noopener noreferrer" className="btn btn-line btn-sm">Open<ArrowSquareOut className="size-4" aria-hidden /></a>}<a href={href} className="btn btn-line btn-sm"><DownloadSimple className="size-4" aria-hidden />Download</a></div>
+      <div className="flex flex-wrap gap-2">{d.doc.mime === "application/pdf" && !d.inline && <a href={`${href}?view=1`} target="_blank" rel="noopener noreferrer" className="btn btn-line btn-sm">Open<ArrowSquareOut className="size-4" aria-hidden /></a>}<a href={d.inline ?? href} download={d.inline ? d.doc.name : undefined} className="btn btn-line btn-sm"><DownloadSimple className="size-4" aria-hidden />Download</a></div>
     </div>
   );
 }

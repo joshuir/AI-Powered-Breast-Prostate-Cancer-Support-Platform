@@ -48,6 +48,7 @@ const GRANTS: Record<Role, Permission[]> = {
 
 export const permissionsOf = (role: Role): Permission[] => GRANTS[role];
 export const can = (role: Role, permission: Permission) => GRANTS[role].includes(permission);
+export const isClinician = (role: Role) => can(role, "records.view_assigned");
 export const isStaff = (role: Role) => role !== "PATIENT";
 
 const ADMIN_ROLES: Role[] = ["SUPER_ADMIN", "PLATFORM_ADMIN", "CLINICAL_ADMIN"];

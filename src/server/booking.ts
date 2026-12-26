@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, isNotNull, lt, sql as raw } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { appointments, availability, practitioners, users } from "@/db/schema";
 
@@ -13,11 +13,11 @@ export const HORIZON_DAYS = 28;
 
 export type Slot = { start: string; end: string; modes: ("VIRTUAL" | "IN_PERSON")[] };
 
-/** Published, verified specialists, for the public directory. */
-export async function directory() {
-  return db.select({ id: users.id, name: users.name, title: practitioners.title, profession: practitioners.profession, bio: practitioners.bio, cancers: practitioners.cancers, languages: practitioners.languages, location: practitioners.location, virtual: practitioners.offersVirtual, inPerson: practitioners.offersInPerson, qualifications: practitioners.qualifications, experienceYears: practitioners.experienceYears, affiliations: practitioners.affiliations, registrationBody: practitioners.registrationBody, registrationNumber: practitioners.registrationNumber, verifiedAt: practitioners.verifiedAt })
+/** Published, verified specialists. Fictional demo doctors are listed only for demo patients. */
+export async function directory(demo = false) {
+  return db.select({ id: users.id, name: users.name, title: practitioners.title, profession: practitioners.profession, bio: practitioners.bio, cancers: practitioners.cancers, languages: practitioners.languages, location: practitioners.location, virtual: practitioners.offersVirtual, inPerson: practitioners.offersInPerson, qualifications: practitioners.qualifications, certifications: practitioners.certifications, experienceYears: practitioners.experienceYears, affiliations: practitioners.affiliations, registrationBody: practitioners.registrationBody, registrationNumber: practitioners.registrationNumber, verifiedAt: practitioners.verifiedAt })
     .from(practitioners).innerJoin(users, eq(users.id, practitioners.userId))
-    .where(and(eq(practitioners.published, true), isNotNull(practitioners.verifiedAt), eq(users.status, "ACTIVE"))).orderBy(asc(users.name));
+    .where(and(eq(practitioners.published, true), isNotNull(practitioners.verifiedAt), eq(users.status, "ACTIVE"), eq(users.demo, demo))).orderBy(asc(users.name));
 }
 /** The first open slot for each doctor, for the directory. */
 export async function nextOpen(ids: string[]) {
@@ -25,8 +25,8 @@ export async function nextOpen(ids: string[]) {
   await Promise.all(ids.map(async (id) => { const [s] = await openSlots(id, 14); if (s) out.set(id, s); }));
   return out;
 }
-export async function specialist(id: string) {
-  return (await directory()).find((d) => d.id === id) ?? null;
+export async function specialist(id: string, demo = false) {
+  return (await directory(demo)).find((d) => d.id === id) ?? null;
 }
 
 /** Open slots from now until `days` ahead, minus confirmed bookings. */
@@ -66,9 +66,4 @@ export async function namesOf(ids: string[]) {
   if (!ids.length) return new Map<string, string>();
   const rows = await db.select({ id: users.id, name: users.name, title: practitioners.title }).from(users).leftJoin(practitioners, eq(practitioners.userId, users.id)).where(inArray(users.id, [...new Set(ids)]));
   return new Map(rows.map((r) => [r.id, r.title ? `${r.title} ${r.name}` : r.name]));
-}
-
-/** Appointments starting within the next day that have not had a reminder. */
-export async function dueReminders(now = Date.now()) {
-  return db.select().from(appointments).where(and(eq(appointments.status, "CONFIRMED"), raw`${appointments.reminderSentAt} is null`, gte(appointments.startsAt, new Date(now)), lt(appointments.startsAt, new Date(now + 36 * 3_600_000))));
 }

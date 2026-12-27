@@ -159,6 +159,7 @@ describe("scans and large files", () => {
   });
   it("reads the practice scan, and says what is wrong with a file that is not a scan", async () => { const s = readScan(new Uint8Array(practiceScan())); expect([s.frames, s.rows, s.cols]).toEqual([SLICES, SIZE, SIZE]); expect(() => readScan(new Uint8Array(400))).toThrow(); });
   it("knows files by their first bytes, not their name", () => { expect(typeOf(practiceScan())).toBe("application/dicom"); expect(typeOf(Buffer.from("MZ this is a program"))).toBeNull(); });
+  it("accepts a scan of 60 MB and nothing larger", async () => { const row = (size: number) => db.insert(documents).values({ patientId: patient.id, uploadedBy: patient.id, kind: "Other", name: "x", mime: "", size, data: "", ready: false }); await row(60 * 1024 * 1024); await expect(row(60 * 1024 * 1024 + 1)).rejects.toThrow(); });
   it("seals each piece and gives the file back whole", async () => {
     const a = Buffer.alloc(200_000, 7), b = Buffer.from("the end"); expect(openBytes(sealBytes(b)).equals(b)).toBe(true); const bad = sealBytes(b); bad[30] ^= 1; expect(() => openBytes(bad)).toThrow();
     const [d] = await db.insert(documents).values({ patientId: patient.id, uploadedBy: patient.id, kind: "MRI scan", name: "big", mime: "application/dicom", size: a.length + b.length, data: "" }).returning();

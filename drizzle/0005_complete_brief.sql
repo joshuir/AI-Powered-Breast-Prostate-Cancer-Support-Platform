@@ -86,4 +86,6 @@ CREATE INDEX "call_signals_idx" ON "call_signals" USING btree ("appointment_id",
 CREATE INDEX "content_revisions_idx" ON "content_revisions" USING btree ("kind","ref","created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "conversations_pair_idx" ON "conversations" USING btree ("patient_id","practitioner_id");--> statement-breakpoint
 CREATE INDEX "conversations_practitioner_idx" ON "conversations" USING btree ("practitioner_id","last_at");--> statement-breakpoint
-CREATE INDEX "messages_conversation_idx" ON "messages" USING btree ("conversation_id","created_at");
+CREATE INDEX "messages_conversation_idx" ON "messages" USING btree ("conversation_id","created_at");--> statement-breakpoint
+ALTER TABLE documents DROP CONSTRAINT documents_size;--> statement-breakpoint
+ALTER TABLE documents ADD CONSTRAINT documents_size CHECK (size > 0 AND size <= 62914560);

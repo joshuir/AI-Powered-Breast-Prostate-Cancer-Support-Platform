@@ -24,7 +24,9 @@ export function VisitRoom({ id, other, lead, ice, back, link, record }: { id: st
     }
     setHas(true); show(); return true;
   }, [show]);
-  useEffect(() => { media(); return () => { on.current = false; clearTimeout(timer.current); if (sid.current) navigator.sendBeacon?.(`/api/visit/${id}`, new Blob([JSON.stringify({ since: 0, send: [{ t: "bye", sid: sid.current }] })], { type: "application/json" })); pc.current?.close(); stream.current?.getTracks().forEach((t) => t.stop()); }; }, [id, media]);
+  /** Tells the other side we have gone. A beacon still arrives when the page is being closed. */
+  const bye = useCallback(() => { if (sid.current) navigator.sendBeacon?.(`/api/visit/${id}`, new Blob([JSON.stringify({ since: 0, send: [{ t: "bye", sid: sid.current }] })], { type: "application/json" })); sid.current = ""; }, [id]);
+  useEffect(() => { media(); addEventListener("pagehide", bye); return () => { removeEventListener("pagehide", bye); on.current = false; clearTimeout(timer.current); bye(); pc.current?.close(); stream.current?.getTracks().forEach((t) => t.stop()); }; }, [media, bye]);
 
   const say = useCallback((s: Omit<Sig, "sid">) => { out.current.push({ ...s, sid: sid.current }); }, []);
   const build = useCallback(() => {
@@ -70,7 +72,7 @@ export function VisitRoom({ id, other, lead, ice, back, link, record }: { id: st
     if (sharing) { await out.replaceTrack(camera ?? null); setSharing(false); return; }
     try { const d = await navigator.mediaDevices.getDisplayMedia({ video: true }), t = d.getVideoTracks()[0]; await out.replaceTrack(t); setSharing(true); say({ t: "cam", cam: true }); t.onended = () => { out.replaceTrack(camera ?? null); setSharing(false); }; } catch { /* they closed the chooser */ }
   };
-  const leave = () => { on.current = false; clearTimeout(timer.current); location.href = back; };
+  const leave = () => { on.current = false; clearTimeout(timer.current); bye(); location.href = back; };
   const inCall = state !== "ready", big = "grid size-14 cursor-pointer place-items-center rounded-full";
   return (
     <section aria-label="Video call" className="overflow-hidden rounded-box bg-deep text-white">

@@ -1,20 +1,20 @@
 # Cancer care platform (working name: Anidaso)
 
-The central record for this project. Record every change, decision and open task here. Never put keys, passwords or patient information in it. Last updated 26 December 2026.
+The central record for this project. Record every change, decision and open task here. Never put keys, passwords or patient information in it. Last updated 27 December 2026.
 
 ## Status
 
-Phases 1 to 5 are built and tested: Knowledge Centre for 30 cancers, a cancer search engine, the symptom check, patient and clinic dashboards, scan sharing with doctor feedback, a hospital finder, appointments with reminders, and separate welcome pages for patients and clinicians. A test version is on Vercel. Until a database is connected, real accounts stay closed, but the two demo accounts work (their changes reset after a while). Use made-up data only.
+Phases 1 to 6 are built and tested: Knowledge Centre for 30 cancers, a cancer search engine, a chat assistant, the symptom check, patient and clinic dashboards, secure messages, video visits, a medical scan viewer, a hospital finder, appointments with reminders, and full content management. A test version is on Vercel. Until a database is connected, real accounts stay closed, but the three demo accounts work (their changes reset after a while). Use made-up data only.
 
 | Phase | State |
 | --- | --- |
 | 1 Foundation: design, public site, sign-in, database, permissions, SEO, search, analytics | Built and tested |
-| 2 Knowledge Centre (30 cancers, 4 explainers, 193-word dictionary) and cancer search | Built and tested |
-| 3 Symptom check: fixed safety rules, OpenAI explanations, doctor review | Built and tested. Rules wait for clinical approval. Chatbot not started |
-| 4 Patient and clinic dashboards, health profile, scans and documents with doctor feedback and image marks, notes, follow-ups | Built and tested. No DICOM viewer yet |
-| 5 Specialist directory, booking, reschedule, cancel, day/week/month schedule, configurable reminders, notifications | Built and tested. Video calls use a link the doctor adds; messaging not started |
-| 6 Full CMS | Started: staff, content approval, contact messages, insights, activity log |
-| 7 Safety, privacy and security assessment, launch | Not started |
+| 2 Knowledge Centre (30 cancers, 4 explainers, 256-word dictionary) and cancer search by words and by meaning, with research papers | Built and tested |
+| 3 Symptom check: fixed safety rules, OpenAI explanations, doctor review. Chat assistant | Built and tested. Rules wait for clinical approval |
+| 4 Patient and clinic dashboards, health profile, scans and documents up to 60 MB, DICOM viewer, doctor feedback and image marks, notes, follow-ups | Built and tested |
+| 5 Specialist directory, booking, reschedule, cancel, day/week/month schedule, configurable reminders, notifications, secure messages, built-in video visits | Built and tested |
+| 6 Full CMS: staff, all public content with history, website words, source checks, approval, contact messages, insights, activity log | Built and tested |
+| 7 Safety, privacy and security assessment, launch | Started: account closure and automatic clean-up. The outside assessments are not started |
 
 ## Stack
 
@@ -40,11 +40,14 @@ In development, emails are saved as text files in `.dev-mail`.
 - **For patient sign-up, invitations and password resets**, also add `RESEND_API_KEY` and `MAIL_FROM`. Until then those three stay closed with a clear message
 - **For AI explanations and meaning-based search**, add `OPENAI_API_KEY` (optional `OPENAI_MODEL`, default `gpt-4.1-mini`). Without it, the fixed explanations are used
 - **For reminders**, add `CRON_SECRET` (any long random text). Reminder emails are timed by Resend, so the once-a-day limit on free Vercel timers does not matter. On a paid plan, or with an outside scheduler, `/api/cron/reminders` can be called as often as you like
+- **For video visits on strict networks**, add `TURN_URL`, `TURN_USERNAME` and `TURN_PASSWORD` from a relay provider. Without them, calls connect directly, which some mobile and office networks block
 - `APP_URL` is worked out from Vercel. Set it only for a custom domain
 
 ## Tests
 
 - `npm test`: needs a separate database, `platform_test`. **It is wiped on every run.** Set `DATABASE_URL` to change it. `tests/care.test.ts` covers the safety rules, AI answer filtering (with a stand-in AI server), booking and search
+- `tests/complete.test.ts` covers the assistant, content management, source checks, messages, video visits, scan reading against reference values (`tests/fixtures`, public test files from pydicom), large files, search and housekeeping
+- `node tests/complete.mjs`: walks through the 27 December features in a browser, including a real call between two browsers, and checks every page at 7 widths. `BASE` can point at any copy of the site without a database
 - `node tests/e2e.mjs`: full walk in a browser, including a doctor joining, a symptom check, booking, scan upload and marked review, health profile and consent withdrawal, the hospital finder, notes, reschedule and cancel. Start the site with `OVERPASS_URL=http://127.0.0.1:4301/api/interpreter NOMINATIM_URL=http://127.0.0.1:4301` so it uses the walk's stand-in map server. Needs an empty seeded database, the server running with `MAIL_MODE=file`, and `CHROME` set to a Chromium path. Run it against `npm run build && npx next start -p 4200`; the dev server can run out of memory on the full walk
 - `node tests/demo.mjs`: signs in to both demo accounts on a site without a database, split across two servers as the live host may do. Steps are at the top of the file. The passwords come from the environment, never the file
 - `node tests/analytics.mjs`: shows exactly what Google would receive. Run it after the walk, with `GA_ID=G-TEST SITE_INDEXABLE=true`
@@ -64,11 +67,26 @@ In development, emails are saved as text files in `.dev-mail`.
 | `src/app/(app)/clinic` | Clinician area: welcome page, schedule (day, week, month), appointments, availability, professional profile, patient records and reviews |
 | `src/server/reminders.ts` | Plans and delivers appointment reminders |
 | `src/server/demo.ts`, `src/content/demo/` | Demo people, sample records and sample files |
+| `src/lib/` | Scan reading and grouping, visit times |
+| `src/content/dictionary-more.ts` | Words added on 27 December, checked against the NCI dictionary |
 | `src/server/assess/` | Symptom check rules, AI explanation and saving |
 | `src/app/(site)/hospitals` | Hospital finder |
 | `src/proxy.ts` | Security policy, no caching or indexing of private pages. Google Maps frames are allowed only on `/hospitals` |
 
 ## How the new parts work
+
+- **Assistant** (`src/server/assistant.ts`, `src/components/assistant.tsx`, `/assistant` and the Ask button): danger signs and personal crises get a fixed reply first and never go to the AI. "Do I have cancer?" and dose questions get a fixed, honest reply. Everything else comes from our own sourced pages, word for word, or written by the AI from those pages when `OPENAI_API_KEY` is set, through the same `unsafe` filter as the symptom check. Nothing typed is stored; only a daily total is counted. It can hand the question to the care team
+- **Messages** (`src/server/messages.ts`): one sealed conversation per patient and clinician, open while there is an assignment or a booked visit. After that a clinician loses it and the patient can only read. A document can be attached. Notifications never quote a message
+- **Video visits** (`src/server/visits.ts`, `src/components/visit-room.tsx`, `/visit/[id]`): direct browser-to-browser calls, not recorded. The server only passes the connection details, kept for a day. Open 15 minutes before to 1 hour after (always for the demo). The camera is allowed only on `/visit`, so links to it load the page fresh
+- **Scan viewer** (`src/lib/dicom.ts`, `src/components/scan-viewer.tsx`): opens DICOM files in the browser, with slices, brightness, contrast, zoom, measuring, invert and marks. Files of the same kind, day and area are grouped as one series. It is not a certified diagnostic viewer
+- **Large files** (`src/server/files.ts`, `/api/files`): up to 60 MB, sent in 3 MB pieces, each sealed. A document is visible only once `ready`. The type is read from the first bytes
+- **Content management** (`src/server/cms.ts`, `/staff/content`): create, edit, hide and review pages, guides, words, questions and sources. Every save keeps the version before it in `content_revisions`. An edit asks for a new clinical review. **The seed never overwrites a row with `edited_at`.** Website words are in `site_settings`
+- **Search index** (`src/db/search-index.ts`): built from the database, not from code, so edits are searchable at once. Call `rebuildIndex` after any change to public content
+- **Search by meaning** (`src/server/meaning.ts`): word meanings learned from our own pages at build and after edits, with no outside service. Used together with OpenAI vectors when there is a key
+- **Research papers** (`src/server/research.ts`): from Europe PMC, only when asked for. Our server makes the request
+- **Own records in search**: people find their own appointments, documents and patients by name, type or date. Read live, never indexed, and nothing clinical
+- **Source checks** (`src/server/freshness.ts`, `/staff/content/freshness`): the daily run opens a share of the sources and notes missing pages and publisher changes. People decide what to update
+- **Housekeeping** (`src/server/housekeeping.ts`): follow-up reminders, accounts closed 30 days ago, expired sessions, unfinished uploads, old notifications and contact messages. Runs in the daily cron
 
 - **Knowledge Centre** (`src/content/cancers.ts`, `dictionary.ts`): each cancer has key facts, symptoms, urgent signs, causes, prevention, screening, diagnosis, stages and treatment, every section with numbered sources. Pages at `/knowledge/[slug]` and `/dictionary/[slug]`. Breast and prostate keep their fuller centres
 - **Search** (`src/server/search.ts`): full text plus fuzzy matching, US to UK spellings and synonyms, question intent (symptoms, causes, treatment, definitions), autocomplete, "did you mean", filters by kind and body system, and research links (PubMed, Europe PMC, Cochrane, ClinicalTrials.gov). With `OPENAI_API_KEY`, public pages are also embedded at build and blended in by meaning
@@ -80,7 +98,7 @@ In development, emails are saved as text files in `.dev-mail`.
 - **Clinician welcome page** (`/clinic`): photo, professional profile, today, upcoming, new bookings, completed, availability, notifications. Patient health details stay inside each record. Doctors manage, move and close visits at `/clinic/appointments`
 - **Three separate areas**: patients `/account`, clinicians `/clinic`, other staff `/staff`. Sign-in sends each to their own
 - **Photos** (`photos` table, `src/server/photos.ts`): cropped to a small square in the browser, which also removes location data, then sealed. They are written into the page, never served from an address. Ask only for people the viewer may already see
-- **Demo accounts** (`src/server/demo.ts`): `patient@anidaso.example` and `doctor@anidaso.example`. The owner has the passwords; only hashes are in the code. `users.demo` keeps them apart: demo doctors are listed only for demo patients, `canOpenRecord` refuses any mix with real people, no email is sent, and their password and registration cannot be changed. With a database they are reset at each build and on the first demo sign-in of the day. They stop when `SITE_INDEXABLE` is `true` or `DEMO_ACCOUNTS` is `off`. Without a database, sign-in uses a signed pass (key made at each build) and records live in the server's memory
+- **Demo accounts** (`src/server/demo.ts`): `patient@anidaso.example`, `doctor@anidaso.example` and, only where there is no real database, `manager@anidaso.example` (a clinical administrator who can edit public content, so it must never exist beside real data). The owner has the passwords; only hashes are in the code. `users.demo` keeps them apart: demo doctors are listed only for demo patients, `canOpenRecord` refuses any mix with real people, no email is sent, and their password and registration cannot be changed. With a database they are reset at each build and on the first demo sign-in of the day. They stop when `SITE_INDEXABLE` is `true` or `DEMO_ACCOUNTS` is `off`. Without a database, sign-in uses a signed pass (key made at each build) and records live in the server's memory
 - **Back to top** (`src/components/back-to-top.tsx`): on every page after about one screen; moves keyboard focus too, and does not animate for people who prefer less motion
 - **Notifications**: in the account, and by email when Resend is set up. They never contain clinical details
 - **Guideline match** (`engine.ts`): every result shows how closely the answers match referral rules (strong, moderate, limited, none), lowered one step when key answers are missing, plus a fixed list of limits and "a doctor must confirm". It is never a percentage. The rules cite NICE NG12 and the WHO Guide to cancer early diagnosis (`nice-ng12`, `who-early-diagnosis`)
@@ -94,7 +112,7 @@ In development, emails are saved as text files in `.dev-mail`.
 
 ## Database
 
-`users`, `sessions`, `recovery_codes`, `auth_tokens`, `rate_limits`, `audit_log`, `specialties`, `specialty_items`, `sources`, `topics`, `topic_sources`, `glossary`, `faqs`, `practitioners`, `care_assignments`, `consents`, `contact_messages`, `search_documents`, `daily_counts`, `articles`, `article_sources`, `profiles`, `assessments`, `documents`, `clinical_notes`, `follow_ups`, `notifications`, `availability`, `appointments`, `document_reviews`, `reminders`, `reminder_prefs`, `photos`. Migration `0004_demo_reminders_photos` added those last three, `users.demo` and doctor certifications. Migration `0003_profiles_scans` added the health profile, document dates and body areas, doctor qualifications, experience and affiliations, and `last_viewed_at`. Full definitions are in `src/db/schema.ts`.
+`users`, `sessions`, `recovery_codes`, `auth_tokens`, `rate_limits`, `audit_log`, `specialties`, `specialty_items`, `sources`, `topics`, `topic_sources`, `glossary`, `faqs`, `practitioners`, `care_assignments`, `consents`, `contact_messages`, `search_documents`, `daily_counts`, `articles`, `article_sources`, `profiles`, `assessments`, `documents`, `clinical_notes`, `follow_ups`, `notifications`, `availability`, `appointments`, `document_reviews`, `reminders`, `reminder_prefs`, `photos`, `document_parts`, `conversations`, `messages`, `call_signals`, `content_revisions`, `site_settings`, `search_words`. Migration `0005_complete_brief` added those last seven, the edit and hide marks on content, sealed contact details, account closure and the 60 MB limit. Migration `0004_demo_reminders_photos` added those last three, `users.demo` and doctor certifications. Migration `0003_profiles_scans` added the health profile, document dates and body areas, doctor qualifications, experience and affiliations, and `last_viewed_at`. Full definitions are in `src/db/schema.ts`.
 
 To add a cancer type, add an entry to `SPECIALTIES` and a colour theme in `globals.css`. Pages, menus and search follow from the data.
 
@@ -104,8 +122,12 @@ To add a cancer type, add an entry to `SPECIALTIES` and a colour theme in `globa
 | --- | --- |
 | `POST /api/search` | Search and autocomplete, limited to what the person may see |
 | `POST /api/assessment` | Runs a symptom check. Same-site only, 12 an hour per address |
-| `GET /api/cron/reminders` | Sends reminders that are due. Each goes out once. Needs `Authorization: Bearer CRON_SECRET` |
+| `GET /api/cron/reminders` | The daily run: reminders, follow-ups, housekeeping and source checks. Each reminder goes out once. Needs `Authorization: Bearer CRON_SECRET` |
 | `GET /account/documents/[id]` | Downloads a document for its patient or an allowed clinician; `?view=1` shows images and PDFs in the page. Staff access is logged |
+| `POST`, `PUT /api/files` | Starts, fills and finishes a large upload. Same-site only |
+| `POST /api/visit/[id]` | Passes connection details between the two people in a video visit |
+| `POST /api/research` | Published papers from Europe PMC. Same-site only, 40 per 10 minutes |
+| `GET /api/health` | Says whether the site and its data answer, for an uptime monitor |
 | `POST /api/places` | Nearby facilities for a location. Same-site only, 30 per 10 minutes. Nothing stored |
 | `POST /api/geocode` | Finds a typed place in Ghana. Same-site only, 30 per 10 minutes |
 | `GET /account/data` | A person's own information as a file, with their opened health record for patients |
@@ -133,7 +155,7 @@ Everything else is a server action in `src/app/actions.ts`.
 | XSS, CSRF, SQL injection | Content policy with a fresh nonce, same-site cookies and origin checks, parameterised queries |
 | Privacy | No symptoms, searches or names in addresses or analytics |
 
-Not in place yet: web application firewall, backups and restore test, monitoring, penetration test, encryption at rest (depends on the host), automatic data deletion.
+Not in place yet: web application firewall, backups and restore test, monitoring, penetration test, encryption at rest (depends on the host).
 
 ## SEO and analytics
 
@@ -165,13 +187,16 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 | Patients choose to share their record when booking | Consent at the moment it matters. They can stop sharing at any time |
 | A "Cancer care (all types)" area for assignments outside breast and prostate | Kept as a draft so it does not appear as a public centre |
 | Release straight to the live site | Owner's choice, 25 December 2026 |
-| Video calls use a link the doctor adds | No video provider chosen yet |
+| Video calls are built in, browser to browser; the doctor can still add another link | No paid provider and no recording. Replaces the choice of 25 December |
 | Confidence is shown as a guideline match, not a probability | A questionnaire cannot measure the chance of cancer; showing a number would mislead |
 | Hospital data from OpenStreetMap, maps and directions from Google Maps without a key | No paid key needed. Add a Google Places key later for richer details |
 | Health-data consent is taken at sign-up and again only after it is withdrawn | Keeps the form short while consent stays explicit and reversible |
 | Removed the numbers from the four assessment steps on the home page | Owner's request, 25 December 2026 |
 | Demo passwords are given to the owner, not shown on the site | Everyone who has them shares the same demo, so uploads by strangers are kept out |
 | Real and fictional people are separated in the permission check itself | A mistake in a list or an assignment can never expose a real record |
+| The assistant answers from our own pages, and works without an AI key | Every answer can be traced to a source, and it is never switched off |
+| Staff edits always win over the built-in text | A new release must never undo a clinician's correction |
+| Administrators' demo account only without a database | It can change public pages |
 | Reminder emails are scheduled with Resend | Free Vercel timers run once a day, which cannot send a reminder 1 hour before |
 
 ## Open tasks
@@ -187,13 +212,22 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 - Register with Ghana's Data Protection Commission and complete a privacy impact assessment before real patient data
 - Clinicians to approve the symptom check rules (`src/server/assess/engine.ts`) and the urgent signs on every cancer page
 - Add `OPENAI_API_KEY` and `CRON_SECRET` in Vercel
-- Choose a video provider; add secure messaging and a DICOM viewer
-- Add records and appointments to staff search
+- Add a relay service (`TURN_*`) for video visits on strict networks
+- The first brief and its extra attachment can no longer be opened here. Ask the owner to attach them again, and check them line by line
+- Have the scan viewer assessed before anyone relies on it for diagnosis
 - A clinician to check the cancer centre list in `src/content/centres.ts`, and add phone numbers once confirmed
 - Consider a Google Places key for opening hours and photos in the hospital finder
 - Connect Search Console with `GOOGLE_SITE_VERIFICATION`
 
 ## Change log
+
+### 27 December 2026: the rest of the original brief
+
+- Checked the site against every brief that could be read, and built what was missing: chat assistant, secure messages, built-in video visits, DICOM scan viewer, uploads up to 60 MB, full content management with history, source checks, search by meaning, research papers, own records in search, follow-up reminders, scans waiting for feedback, emergency contact and language, account closure, automatic clean-up
+- 63 more dictionary words (256)
+- Fixed: the hospital map was blocked when arriving by a link; a visit in progress vanished from Upcoming; the staff patient table was too wide on phones; the database refused files over 4 MB; text on About and the overview that said finished features were still being built
+- A demo content manager for the test version
+- 122 database tests, the full browser walk, the demo walk and the new walk (with 399 page and width checks) pass
 
 ### 26 December 2026: demo accounts, welcome pages, reminders, back to top
 

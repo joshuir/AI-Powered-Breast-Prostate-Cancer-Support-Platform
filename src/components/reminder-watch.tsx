@@ -15,9 +15,10 @@ export function ReminderWatch({ since }: { since: string }) {
       if (document.hidden) return;
       const r = await checkReminders(from.current).catch(() => null); // offline: try again next time
       const fresh = r?.fresh.filter((n) => !seen.current.has(n.id)) ?? [];
+      const here = location.pathname + location.search; // no notice about the page they are already on
       if (stop || !fresh.length) return;
       fresh.forEach((n) => seen.current.add(n.id));
-      setItems((old) => [...fresh, ...old].slice(0, 3));
+      setItems((old) => [...fresh.filter((n) => !n.url || (n.url !== here && n.url !== location.pathname)), ...old].slice(0, 3));
       router.refresh(); // brings the unread count and the lists up to date
     };
     const first = setTimeout(ask, 600), every = setInterval(ask, 60_000);

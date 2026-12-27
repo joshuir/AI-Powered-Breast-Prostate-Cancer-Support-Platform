@@ -56,7 +56,7 @@ export function AssistantButton({ patient }: { patient: boolean }) {
   const [open, setOpen] = useState(false), [used, setUsed] = useState(false), path = usePathname(), btn = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
   const close = () => { setOpen(false); setTimeout(() => btn.current?.focus(), 0); };
   useEffect(() => { if (open) panel.current?.querySelector("textarea")?.focus(); }, [open]);
-  if (path === "/assistant" || path.startsWith("/visit")) return null;
+  if (path === "/assistant" || path.startsWith("/visit") || path.endsWith("/view")) return null;
   return (
     <div data-assistant className="print:hidden">
       <button ref={btn} type="button" onClick={() => { setUsed(true); setOpen(true); }} aria-expanded={open} aria-haspopup="dialog" hidden={open} className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-20 flex h-14 cursor-pointer items-center gap-2 rounded-full bg-deep px-5 font-semibold text-white shadow-[0_6px_20px_rgba(10,13,20,.28)] ring-2 ring-white hover:bg-brand sm:bottom-6 sm:right-6 [&[hidden]]:hidden"><ChatCircleDots weight="fill" className="size-6 text-sky" aria-hidden />Ask</button>

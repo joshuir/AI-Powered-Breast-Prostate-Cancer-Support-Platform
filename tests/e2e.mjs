@@ -82,7 +82,7 @@ await s.goto(BASE + "/staff/people"); await s.getByLabel("Full name").first().fi
 await s.screenshot({ path: `${OUT}/people.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
 const cc = await ctx(), q = await cc.newPage();
 await q.goto(mail("clinical@example.test")); await q.getByLabel("New password").fill(PW); await q.getByRole("button", { name: "Save password" }).click(); await q.getByText("Password saved").waitFor(); await signIn(q, "clinical@example.test"); await q.waitForURL("**/two-step/set-up"); await twoStep(q);
-await q.goto(BASE + "/staff/content"); await q.getByRole("button", { name: "Approve" }).first().click(); await q.getByText("Approved by Clinical Lead").waitFor(); await q.goto(BASE + "/breast-cancer/overview");
+await q.goto(BASE + "/staff/content?kind=topic"); await q.getByRole("button", { name: "Approve" }).first().click(); await q.getByText("Approved by Clinical Lead").waitFor(); await q.goto(BASE + "/breast-cancer/overview");
 ok("approval shows the reviewer on the page", /Reviewed by a clinician/.test(await q.locator("aside").innerText()));
 await q.goto(BASE + "/staff/messages"); ok("clinical administrator kept out of messages", q.url().endsWith("/staff"));
 // contact to inbox
@@ -167,10 +167,10 @@ await d.getByLabel("What needs to happen").fill("Repeat blood test"); await d.ge
 await d.getByRole("link", { name: /Needs review/ }).first().click(); await d.waitForURL("**/clinic/assessments/*");
 await d.getByLabel("Review for the patient").fill("Thank you. Weight loss with tiredness needs blood tests, which we have booked."); await d.getByRole("button", { name: "Save review" }).click(); await d.getByRole("status").filter({ hasText: /saved/i }).waitFor();
 await d.screenshot({ path: `${OUT}/clinic_review.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
-await d.goto(BASE + "/clinic/appointments"); await d.getByText("Manage").first().click(); await d.getByLabel("Video call link").fill("https://meet.example.test/abc"); await d.getByRole("button", { name: "Save", exact: true }).click(); await d.locator("form [role=status]").filter({ hasText: /saved/i }).waitFor();
+await d.goto(BASE + "/clinic/appointments"); await d.getByText("Manage").first().click(); await d.getByLabel("Another video link (optional)").fill("https://meet.example.test/abc"); await d.getByRole("button", { name: "Save", exact: true }).click(); await d.locator("form [role=status]").filter({ hasText: /saved/i }).waitFor();
 const was = await d.locator("main li[id^=a-] strong").first().innerText(); await d.getByLabel("New time").selectOption({ index: 5 }); await d.getByRole("button", { name: "Move appointment" }).click(); await d.waitForFunction((t) => document.querySelector("main li[id^=a-] strong")?.innerText !== t, was, { timeout: 15000 });
 ok("doctor moves an appointment", true);
-for (const [v, t] of [["day", /Open for booking|Kofi/], ["week", /Kofi Example/], ["month", /20\d\d/]]) { await d.goto(BASE + "/clinic/schedule?view=" + v); ok(`${v} view opens`, t.test(await d.locator("main").innerText())); }
+for (const [v, t] of [["day", /Open for booking|Kofi/], ["week", /Kofi Example/], ["month", /20\d\d/]]) { await d.goto(BASE + "/clinic/schedule?view=" + v); let seen = await d.locator("main").innerText(); if (v === "week" && !t.test(seen)) { await d.getByRole("link", { name: "Next week" }).click(); await d.getByText("Kofi Example").first().waitFor(); seen = await d.locator("main").innerText(); } /* near a weekend the booking is next week */ ok(`${v} view opens`, t.test(seen)); }
 await d.goto(BASE + "/clinic/schedule?view=month"); await d.getByRole("link", { name: "Next month" }).click(); await d.waitForURL("**date=*-01"); ok("month view moves to the next month", true);
 // the patient sees it all
 await p.goto(BASE + "/account"); const home = await p.locator("main").innerText(); await p.screenshot({ path: `${OUT}/patient_home.jpg`, type: "jpeg", quality: 70, caret: "initial", fullPage: true });
@@ -204,6 +204,9 @@ await hp.screenshot({ path: `${OUT}/hospitals.jpg`, type: "jpeg", quality: 70, c
 for (const w of [390, 320]) { await hp.setViewportSize({ width: w, height: 844 }); const ov = await hp.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (ov > 0) ok(`hospitals fits ${w}`, false, ov); }
 await hc.close();
 ok("cron refuses without the secret", (await c.request.get(BASE + "/api/cron/reminders")).status() === 401);
+// closing the account: wrong password, then the wait, then a change of mind
+await p.goto(BASE + "/account/profile"); await p.getByText("Close my account").last().click(); await p.getByLabel("Your password").fill("not the password"); await p.getByLabel(/I understand that everything/).check(); await p.getByRole("button", { name: "Close it in 30 days" }).click(); await p.getByText("That is not your current password").waitFor(); ok("closing an account needs the right password", true);
+await p.getByLabel("Your password").fill(PW); await p.getByLabel(/I understand that everything/).check(); await p.getByRole("button", { name: "Close it in 30 days" }).click(); await p.getByText(/Your account closes on/).waitFor(); await p.getByRole("button", { name: "Keep my account" }).click(); await p.getByText(/Your account closes on/).waitFor({ state: "detached" }); ok("closing an account can be undone", true);
 await p.setViewportSize({ width: 390, height: 844 }); await p.goto(BASE + "/"); await p.getByRole("button", { name: "Open menu" }).click(); await p.screenshot({ path: `${OUT}/menu.jpg`, type: "jpeg", quality: 70, caret: "initial" });
 await b.close();
 const real = [...new Set(errors)].filter((e) => !/404 \(Not Found\)/.test(e)); ok("no browser errors", !real.length, "\n" + real.slice(0, 8).join("\n"));

@@ -4,12 +4,12 @@ The central record for this project. Record every change, decision and open task
 
 ## Status
 
-Phases 1 to 6 are built and tested: Knowledge Centre for 30 cancers, a cancer search engine, a chat assistant, the symptom check, patient and clinic dashboards, secure messages, video visits, a medical scan viewer, a hospital finder, appointments with reminders, and full content management. A test version is on Vercel. Until a database is connected, real accounts stay closed, but the three demo accounts work (their changes reset after a while). Use made-up data only.
+Phases 1 to 6 are built and tested: Knowledge Centre for 30 cancers, a cancer search engine, a Research page with evidence reports, a chat assistant, the symptom check, patient and clinic dashboards, secure messages, video visits, a medical scan viewer, a hospital finder, appointments with reminders, and full content management. A test version is on Vercel. Until a database is connected, real accounts stay closed, but the three demo accounts work (their changes reset after a while). Use made-up data only.
 
 | Phase | State |
 | --- | --- |
 | 1 Foundation: design, public site, sign-in, database, permissions, SEO, search, analytics | Built and tested |
-| 2 Knowledge Centre (30 cancers, 4 explainers, 256-word dictionary) and cancer search by words and by meaning, with research papers | Built and tested |
+| 2 Knowledge Centre (30 cancers, 13 guides, 256-word dictionary), cancer search by words and by meaning, and Research: evidence reports, comparisons and statistics | Built and tested |
 | 3 Symptom check: fixed safety rules, OpenAI explanations, doctor review. Chat assistant | Built and tested. Rules wait for clinical approval |
 | 4 Patient and clinic dashboards, health profile, scans and documents up to 60 MB, DICOM viewer, doctor feedback and image marks, notes, follow-ups | Built and tested |
 | 5 Specialist directory, booking, reschedule, cancel, day/week/month schedule, configurable reminders, notifications, secure messages, built-in video visits | Built and tested |
@@ -47,7 +47,9 @@ In development, emails are saved as text files in `.dev-mail`.
 
 - `npm test`: needs a separate database, `platform_test`. **It is wiped on every run.** Set `DATABASE_URL` to change it. `tests/care.test.ts` covers the safety rules, AI answer filtering (with a stand-in AI server), booking and search
 - `tests/complete.test.ts` covers the assistant, content management, source checks, messages, video visits, scan reading against reference values (`tests/fixtures`, public test files from pydicom), large files, search and housekeeping
-- `node tests/complete.mjs`: walks through the 27 December features in a browser, including a real call between two browsers, and checks every page at 7 widths. `BASE` can point at any copy of the site without a database
+- `tests/research.test.ts` covers Research and Ask with stand-ins for Europe PMC, PubMed, ClinicalTrials.gov, the NCI dictionaries and the AI
+- `node tests/standin.mjs`: a stand-in for those services (invented papers). Start it and the site as its first lines say before `complete.mjs`, or the parts named `ask` and `research` fail
+- `node tests/complete.mjs`: walks through the 27 December features in a browser, including a real call between two browsers, and checks every page at 8 widths. `BASE` can point at any copy of the site without a database
 - `node tests/e2e.mjs`: full walk in a browser, including a doctor joining, a symptom check, booking, scan upload and marked review, health profile and consent withdrawal, the hospital finder, notes, reschedule and cancel. Start the site with `OVERPASS_URL=http://127.0.0.1:4301/api/interpreter NOMINATIM_URL=http://127.0.0.1:4301` so it uses the walk's stand-in map server. Needs an empty seeded database, the server running with `MAIL_MODE=file`, and `CHROME` set to a Chromium path. Run it against `npm run build && npx next start -p 4200`; the dev server can run out of memory on the full walk
 - `node tests/demo.mjs`: signs in to both demo accounts on a site without a database, split across two servers as the live host may do. Steps are at the top of the file. The passwords come from the environment, never the file
 - `node tests/analytics.mjs`: shows exactly what Google would receive. Run it after the walk, with `GA_ID=G-TEST SITE_INDEXABLE=true`
@@ -75,6 +77,16 @@ In development, emails are saved as text files in `.dev-mail`.
 
 ## How the new parts work
 
+- **Research** (`/research`, `src/app/research-actions.ts`, `src/server/evidence.ts`, `src/components/research.tsx`): three tabs. *Evidence report*: guidelines, reviews of studies, randomised trials, studies from Africa and the newest papers, live from Europe PMC, with what our pages say, statistics, open trials from ClinicalTrials.gov and numbered references (copy, RIS, BibTeX, print). *Compare*: two or three cancers side by side from our pages. *Statistics*: IARC estimates
+  - What a study found is always the authors' own conclusion (`conclusionOf`), never rewritten. `signalOf` sorts conclusions into effect, no clear effect or not certain, only to show whether studies agree. The page says a computer did this
+  - Only papers listed in PubMed. No retracted papers, preprints, comments or corrections (`SAFE`)
+  - **PubMed is the backup** (`pubMed`, `toPubMed`): used for two minutes after Europe PMC fails, three requests a second at most
+  - With `OPENAI_API_KEY`, a short AI summary is added, dashed and labelled. A point without a real source, or that breaks the `unsafe` filter, is dropped
+  - Questions travel in the tab's memory, never in the address. Only totals per topic are counted. Danger signs stop a report and show 112
+- **Statistics** (`src/content/stats.ts`): GLOBOCAN 2024 for Ghana, Africa and the world, typed from the IARC fact sheets. Update this file when IARC releases new estimates. "Deaths for every 100 cases" is our own division and must keep its note that it is not a survival rate
+- **Guides** (`src/content/explainers.ts`): statistics, causes, prevention, diagnosis, new treatments, clinical trials, reading research, care in Africa, caring for someone. Each part cites its own sources
+
+- **Ask, newer abilities** (same file as below, in `answer`; the older steps are in `core`): statistics (`figures`), "difference between A and B" (`difference`), common questions with one known answer (`DIRECT`), words and medicines from the live NCI dictionaries when ours has none (`src/server/nci.ts`), published studies for research questions and claims (`withStudies`), and pasted letters or reports (`explainText`), whose words are explained on our server and sent nowhere. Safety replies always come first. Answers can be short or detailed, copied with their sources, and opened as a full report
 - **Assistant** (`src/server/assistant.ts`, `src/components/assistant.tsx`, `/assistant` and the Ask button): danger signs and personal crises get a fixed reply first and never go to the AI. "Do I have cancer?" and dose questions get a fixed, honest reply. Everything else comes from our own sourced pages, word for word, or written by the AI from those pages when `OPENAI_API_KEY` is set, through the same `unsafe` filter as the symptom check. Nothing typed is stored; only a daily total is counted. It can hand the question to the care team
 - **Messages** (`src/server/messages.ts`): one sealed conversation per patient and clinician, open while there is an assignment or a booked visit. After that a clinician loses it and the patient can only read. A document can be attached. Notifications never quote a message
 - **Video visits** (`src/server/visits.ts`, `src/components/visit-room.tsx`, `/visit/[id]`): direct browser-to-browser calls, not recorded. The server only passes the connection details, kept for a day. Open 15 minutes before to 1 hour after (always for the demo). The camera is allowed only on `/visit`, so links to it load the page fresh
@@ -126,7 +138,7 @@ To add a cancer type, add an entry to `SPECIALTIES` and a colour theme in `globa
 | `GET /account/documents/[id]` | Downloads a document for its patient or an allowed clinician; `?view=1` shows images and PDFs in the page. Staff access is logged |
 | `POST`, `PUT /api/files` | Starts, fills and finishes a large upload. Same-site only |
 | `POST /api/visit/[id]` | Passes connection details between the two people in a video visit |
-| `POST /api/research` | Published papers from Europe PMC. Same-site only, 40 per 10 minutes |
+| `POST /api/research` | Published papers for the search page, from Europe PMC. Same-site only, 40 per 10 minutes |
 | `GET /api/health` | Says whether the site and its data answer, for an uptime monitor |
 | `POST /api/places` | Nearby facilities for a location. Same-site only, 30 per 10 minutes. Nothing stored |
 | `POST /api/geocode` | Finds a typed place in Ghana. Same-site only, 30 per 10 minutes |
@@ -195,6 +207,11 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 | Demo passwords are given to the owner, not shown on the site | Everyone who has them shares the same demo, so uploads by strangers are kept out |
 | Real and fictional people are separated in the permission check itself | A mistake in a list or an assignment can never expose a real record |
 | The assistant answers from our own pages, and works without an AI key | Every answer can be traced to a source, and it is never switched off |
+| Findings are quoted from the authors, not rewritten | A summary written by a computer can change what a study says |
+| Studies that disagree are always shown together, with a note | People must not be misled by one side |
+| Two journal databases | Europe PMC was down on the day this was built |
+| Pasted medical letters are never sent to an AI or any other service | They hold personal medical details |
+| The assistant explains words in a report but never what it means for the person | That is the care team's job |
 | Staff edits always win over the built-in text | A new release must never undo a clinician's correction |
 | Administrators' demo account only without a database | It can change public pages |
 | Reminder emails are scheduled with Resend | Free Vercel timers run once a day, which cannot send a reminder 1 hour before |
@@ -202,6 +219,7 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 ## Open tasks
 
 - Add profile photos and reminder choices to the draft privacy page when the lawyer reviews it
+- Clinicians to review the nine new guides and the wording of the study labels on `/research`
 - Turn the demo accounts off before real patients join (automatic at launch)
 
 - Choose the final name. Change it in `src/content/brand.ts` and `src/app/icon.svg`
@@ -220,6 +238,15 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 - Connect Search Console with `GOOGLE_SITE_VERIFICATION`
 
 ## Change log
+
+### 27 December 2026 (second update): Research and Ask
+
+- New Research page: evidence reports, comparisons, statistics, open trials, references for reference managers, plain and professional views
+- Ask: statistics, comparisons, live definitions, published studies with the authors' conclusions, pasted letters, short or detailed answers, suggested questions, copy with sources, link to a full report
+- Nine guides and 23 sources, from WHO, IARC, NCI, the American Cancer Society and journals. Radiotherapy side effects added to the treatments guide
+- Fixed: "What is cancer?" and "most common cancer in Africa" had no proper answer; questions about one treatment could be answered with a passage about another
+- Statistics and a research button on every cancer page. Privacy and how-it-works pages updated
+- 151 database tests, the full browser walk, the demo walk and the new walk (every page at 8 widths) pass
 
 ### 27 December 2026: the rest of the original brief
 

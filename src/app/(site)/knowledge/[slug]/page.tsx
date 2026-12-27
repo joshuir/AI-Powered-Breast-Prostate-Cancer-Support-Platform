@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { ArrowRight, ArrowSquareOut, Stethoscope } from "@phosphor-icons/react/dist/ssr";
 import { Crumbs, day, JsonLd, Urgent, abs } from "@/components/ui";
+import { CancerStats } from "@/components/stats";
+import { ResearchLink } from "@/components/research";
+import { siteOf } from "@/content/stats";
 import { SystemIcon } from "@/components/icons";
 import { BRAND } from "@/content/brand";
 import { getArticle } from "@/server/knowledge";
@@ -23,7 +26,7 @@ export default async function Entry({ params }: P) {
   if (!d) notFound();
   const { article: a, refs, reviewer, words, related } = d, url = `/knowledge/${a.slug}`;
   const approved = a.review === "APPROVED" && a.reviewedAt;
-  const toc = a.body.filter((b) => b.id && b.h);
+  const toc = [...a.body.filter((b) => b.id && b.h), ...(a.kind === "cancer" && siteOf(a.slug) ? [{ id: "statistics", h: "Statistics" }] : [])];
   after(() => count("page_views", url));
   return (
     <div>
@@ -55,6 +58,8 @@ export default async function Entry({ params }: P) {
             if (b.urgent) return <div key={i} id={b.id} className="scroll-mt-28"><Urgent title={b.h!}>{b.p}{cites}</Urgent></div>;
             return <section key={i} id={b.id} className={b.id ? "scroll-mt-28" : ""}>{b.h && <h2 className="mb-3 text-[1.6rem]">{b.h}{b.list && !b.p && cites}</h2>}{b.p && <p className={b.h ? "" : "text-[15px] text-soft"}>{b.p}{b.h && cites}</p>}{b.list && <ul className="mt-3 space-y-2.5">{b.list.map((l) => <li key={l} className="flex gap-3"><span aria-hidden className="mt-[.62em] size-2 shrink-0 rounded-full bg-brand" />{l}</li>)}</ul>}</section>;
           })}
+          {a.kind === "cancer" && siteOf(a.slug) && <section id="statistics" className="scroll-mt-28"><h2 className="mb-3 text-[1.6rem]">Statistics</h2><CancerStats slug={a.slug} /></section>}
+          {a.kind === "cancer" && <div className="rounded-box bg-mist p-6"><h2 className="text-xl">What does the research say?</h2><p className="mt-2">See guidelines, reviews, trials and studies from Africa on {a.title.toLowerCase()}, with the authors’ own conclusions.</p><ResearchLink q="" cancer={a.slug} className="btn btn-main btn-sm mt-4">Make a research report</ResearchLink></div>}
           {a.kind === "cancer" && <div className="rounded-box border-[1.5px] border-dashed border-brand/50 p-6"><h2 className="text-xl">Worried about a symptom?</h2><p className="mt-2">The symptom check helps you organise what you notice and tells you how soon to be seen. It never diagnoses.</p><div className="mt-4 flex flex-wrap gap-3"><Link href="/assessment" className="btn btn-main btn-sm">Start a symptom check</Link><Link href="/specialists" className="btn btn-line btn-sm">Find a specialist</Link></div></div>}
           {refs.length > 0 && <section id="sources" className="scroll-mt-28 border-t border-line pt-8"><h2 className="text-[1.35rem]">Sources</h2><ol className="mt-4 space-y-3 text-[15px]">{refs.map((r, i) => <li key={r.id} id={`source-${i + 1}`} className="flex gap-3 target:rounded-ctl target:bg-mist target:p-2"><span className="w-5 shrink-0 font-semibold">{i + 1}</span><span>{r.organisation}. <a href={r.url} target="_blank" rel="noopener noreferrer" className="link">{r.title}<ArrowSquareOut className="ml-1 inline size-4" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></a>. {r.published ? `Published ${r.published}.` : "No publication date given."} Checked {day(new Date(r.checkedOn))}.</span></li>)}</ol></section>}
         </article>

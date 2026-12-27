@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db, sql } from ".";
 import { articleSources, articles, faqs, glossary, sources, specialties, specialtyItems, topics, topicSources } from "./schema";
+import { EXPLAINERS } from "@/content/explainers";
 import { rebuildIndex } from "./search-index";
 import { CANCERS, CONCEPTS, cancerBody } from "@/content/cancers";
 import { DICTIONARY } from "@/content/dictionary";
@@ -58,7 +59,7 @@ export async function seed() {
     }
     // Encyclopaedia. Reviewed entries are never overwritten, like topics.
     for (const [sort, c] of [...CANCERS.map((c) => ({ slug: c.slug, kind: "cancer", title: c.name, aliases: c.aliases, system: c.system, summary: c.summary, facts: c.facts, body: cancerBody(c), centre: c.centre ?? null, related: c.related ?? [], src: c.src })),
-      ...CONCEPTS.map((c) => ({ slug: c.slug, kind: "concept", title: c.name, aliases: c.aliases, system: "General", summary: c.summary, facts: [] as [string, string][], body: c.body.map((b) => ({ ...b, cite: c.src })), centre: null, related: [] as string[], src: c.src }))].entries()) {
+      ...CONCEPTS.map((c) => ({ slug: c.slug, kind: "concept", title: c.name, aliases: c.aliases, system: "General", summary: c.summary, facts: [] as [string, string][], body: c.body.map((b) => ({ ...b, cite: b.cite ?? (EXPLAINERS.some((e) => e.slug === c.slug) ? undefined : c.src) })), centre: null, related: [] as string[], src: c.src }))].entries()) {
       for (const k of c.src) if (!src.has(k)) throw new Error(`Unknown source ${k} in ${c.slug}`);
       const { src: keys, ...row } = c;
       const [a] = await tx.insert(articles).values({ ...row, sort }).onConflictDoUpdate({ target: articles.slug, set: { ...row, sort }, setWhere: and(eq(articles.review, "AWAITING_REVIEW"), isNull(articles.editedAt)) }).returning();

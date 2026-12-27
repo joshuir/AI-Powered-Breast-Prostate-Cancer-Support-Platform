@@ -31,7 +31,7 @@ export default async function Page() {
     <section className="wrap sect" aria-labelledby="types"><h2 id="types" className="mb-8">Cancer types A to Z</h2><BrowseCancers items={cancers} systems={[...systems]} /></section>
 
     <section className="bg-mist"><div className="wrap sect grid gap-12 lg:grid-cols-[1fr_1.5fr] lg:gap-20">
-      <div><h2>Start with the basics</h2><p className="mt-4 max-w-[42ch] text-lg text-soft">Short explainers on what cancer is, how it is staged, what screening does and how it is treated.</p></div>
+      <div><h2>Understand cancer</h2><p className="mt-4 max-w-[42ch] text-lg text-soft">Guides on causes, prevention, diagnosis, treatment, new research, statistics and caring for someone.</p><Link href="/research" className="btn btn-main mt-6">Open Cancer research</Link></div>
       <ul className="grid gap-4 sm:grid-cols-2">{concepts.map((c) => <li key={c.slug}><Link href={`/knowledge/${c.slug}`} className="group flex h-full flex-col rounded-box bg-paper p-6 hover:shadow-[0_10px_30px_-18px_rgba(10,13,20,.45)]"><span className="font-head text-xl font-semibold">{c.title}</span><span className="mt-2 flex-1 text-[15px] text-soft">{c.summary}</span><ArrowRight className="arrow mt-4 size-5 text-brand" aria-hidden /></Link></li>)}</ul>
     </div></section>
 

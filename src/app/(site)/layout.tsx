@@ -13,9 +13,9 @@ import { AssistantButton } from "@/components/assistant";
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const [s, specs, h, site] = await Promise.all([current(), getSpecialties(), headers(), settings()]);
   const mine = s ? (isClinician(s.user.role) ? "/clinic" : isStaff(s.user.role) ? "/staff" : "/account") : null, ga = process.env.GA_ID || undefined;
-  const links: [string, string][] = [["Cancer types", "/knowledge"], ["Dictionary", "/dictionary"], ["Symptom check", "/assessment"], ["Specialists", "/specialists"], ["Hospitals", "/hospitals"], ["Ask", "/assistant"]];
+  const links: [string, string][] = [["Cancer types", "/knowledge"], ["Dictionary", "/dictionary"], ["Symptom check", "/assessment"], ["Specialists", "/specialists"], ["Hospitals", "/hospitals"], ["Research", "/research"], ["Ask", "/assistant"]];
   const foot: [string, [string, string][]][] = [
-    ["Health information", [["Knowledge Centre", "/knowledge"], ["Cancer dictionary", "/dictionary"], ...specs.map((x): [string, string] => [x.centreName, `/${x.slug}`]), ["All resources", "/resources"], ["Search", "/search"]]],
+    ["Health information", [["Knowledge Centre", "/knowledge"], ["Cancer dictionary", "/dictionary"], ...specs.map((x): [string, string] => [x.centreName, `/${x.slug}`]), ["All resources", "/resources"], ["Research reports", "/research"], ["Search", "/search"]]],
     ["Care", [["Symptom check", "/assessment"], ["Ask about cancer", "/assistant"], ["Find a specialist", "/specialists"], ["Find a hospital", "/hospitals"], ["My account", "/account"]]],
     ["Platform", [["About", "/about"], ["How AI assessment works", "/how-it-works"], ["For professionals", "/professionals"], ["Contact", "/contact"]]],
     ["Your protection", [["Clinical safety", "/safety"], ["Privacy", "/privacy"], ["Terms", "/terms"]]],
@@ -28,7 +28,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         <div className="wrap flex h-[72px] items-center justify-between gap-4">
           <Logo /><Nav links={links} />
           <div className="flex items-center gap-1.5"><QuickSearch />
-            <div className="hidden gap-2 xl:flex">{mine ? <Link href={mine} className="btn btn-main btn-sm">My account</Link> : <><Link href="/sign-in" className="btn btn-line btn-sm">Sign in</Link><Link href="/register" className="btn btn-main btn-sm">Create an account</Link></>}</div>
+            <div className="hidden gap-2 whitespace-nowrap xl:flex">{mine ? <Link href={mine} className="btn btn-main btn-sm">My account</Link> : <><Link href="/sign-in" className="btn btn-line btn-sm">Sign in</Link><Link href="/register" className="btn btn-main btn-sm">Create an account</Link></>}</div>
             <Menu links={links} signedIn={mine} /></div>
         </div>
       </header>

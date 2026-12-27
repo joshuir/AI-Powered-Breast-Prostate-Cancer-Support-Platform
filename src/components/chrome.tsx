@@ -6,7 +6,7 @@ import { List, X } from "@phosphor-icons/react";
 
 export function Nav({ links }: { links: [string, string][] }) {
   const path = usePathname();
-  return <nav aria-label="Main" className="hidden xl:block"><ul className="flex">{links.map(([t, h]) => { const on = path === h || path.startsWith(h + "/"); return <li key={h}><Link href={h} aria-current={on ? "page" : undefined} className={`flex min-h-11 items-center rounded-full px-4 font-semibold hover:bg-mist ${on ? "bg-mist" : ""}`}>{t}</Link></li>; })}</ul></nav>;
+  return <nav aria-label="Main" className="hidden xl:block"><ul className="flex">{links.map(([t, h]) => { const on = path === h || path.startsWith(h + "/"); return <li key={h}><Link href={h} aria-current={on ? "page" : undefined} className={`flex min-h-11 items-center whitespace-nowrap rounded-full px-3 font-semibold min-[1400px]:px-4 hover:bg-mist ${on ? "bg-mist" : ""}`}>{t}</Link></li>; })}</ul></nav>;
 }
 export function Menu({ links, signedIn }: { links: [string, string][]; signedIn: string | null }) {
   const ref = useRef<HTMLDialogElement>(null), path = usePathname(), [open, setOpen] = useState(false);

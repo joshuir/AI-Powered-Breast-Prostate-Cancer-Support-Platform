@@ -1,4 +1,5 @@
 import type { Block } from "@/db/schema";
+import { EXPLAINERS } from "./explainers";
 
 /**
  * The Cancer Knowledge Centre: one encyclopaedia entry per cancer type.
@@ -364,6 +365,7 @@ export const CANCERS: CancerSeed[] = [
 
 /** Short general entries that explain cancer itself. */
 export const CONCEPTS: { slug: string; name: string; aliases: string[]; summary: string; body: Block[]; src: string[] }[] = [
+  ...EXPLAINERS,
   { slug: "what-is-cancer", name: "What is cancer?", aliases: ["cancer", "tumour", "malignancy", "carcinoma"], summary: "Cancer is a group of diseases in which some of the body's cells grow out of control and can spread.", src: ["nci-what-is-cancer", "who-cancer", "nhs-cancer"], body: [
     { id: "cells", h: "Cells that stop following the rules", p: "Normally, cells grow and divide when the body needs them and die when they are old or damaged. In cancer, changes in a cell's genes let it keep dividing. These cells can form a lump called a tumour." },
     { id: "benign", h: "Benign and malignant", p: "A benign tumour does not spread into nearby tissue or to other parts of the body. A malignant tumour is cancer: it can invade nearby tissue and spread through the blood or lymph system, which is called metastasis." },
@@ -384,7 +386,7 @@ export const CONCEPTS: { slug: string; name: string; aliases: string[]; summary:
   ] },
   { slug: "cancer-treatments", name: "Cancer treatments", aliases: ["treatment", "therapy", "chemotherapy", "radiotherapy", "immunotherapy", "surgery"], summary: "The main treatments are surgery, radiotherapy and medicines such as chemotherapy, hormone therapy, targeted therapy and immunotherapy.", src: ["nci-treatment-types", "nhs-chemotherapy", "nhs-radiotherapy", "who-palliative"], body: [
     { id: "surgery", h: "Surgery", p: "Removing the cancer and some healthy tissue around it. It works best for solid cancers that have not spread." },
-    { id: "radiotherapy", h: "Radiotherapy", p: "High-energy rays that destroy cancer cells in one area. It can be given from outside the body or from a source placed inside (brachytherapy)." },
+    { id: "radiotherapy", h: "Radiotherapy", p: "High-energy rays that destroy cancer cells in one area. It can be given from outside the body or from a source placed inside (brachytherapy). Side effects can include tiredness, sore skin and hair loss in the treated area, sickness, a sore mouth or diarrhoea. Most go away after treatment ends." },
     { id: "chemotherapy", h: "Chemotherapy", p: "Medicines that kill fast-dividing cells, given as tablets or into a vein. Side effects can include tiredness, sickness, hair loss and a higher risk of infection." },
     { id: "hormone", h: "Hormone therapy", p: "Medicines that block hormones some cancers need to grow, such as some breast and prostate cancers." },
     { id: "targeted", h: "Targeted therapy and immunotherapy", p: "Targeted drugs act on specific changes in cancer cells. Immunotherapy helps the immune system recognise and attack cancer." },

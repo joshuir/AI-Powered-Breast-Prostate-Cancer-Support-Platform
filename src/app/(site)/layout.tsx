@@ -28,7 +28,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         <div className="wrap flex h-[72px] items-center justify-between gap-4">
           <Logo /><Nav links={links} />
           <div className="flex items-center gap-1.5"><QuickSearch />
-            <div className="hidden gap-2 lg:flex">{mine ? <Link href={mine} className="btn btn-main btn-sm">My account</Link> : <><Link href="/sign-in" className="btn btn-line btn-sm">Sign in</Link><Link href="/register" className="btn btn-main btn-sm">Create an account</Link></>}</div>
+            <div className="hidden gap-2 xl:flex">{mine ? <Link href={mine} className="btn btn-main btn-sm">My account</Link> : <><Link href="/sign-in" className="btn btn-line btn-sm">Sign in</Link><Link href="/register" className="btn btn-main btn-sm">Create an account</Link></>}</div>
             <Menu links={links} signedIn={mine} /></div>
         </div>
       </header>

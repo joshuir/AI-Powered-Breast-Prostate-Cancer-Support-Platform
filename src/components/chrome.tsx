@@ -6,13 +6,13 @@ import { List, X } from "@phosphor-icons/react";
 
 export function Nav({ links }: { links: [string, string][] }) {
   const path = usePathname();
-  return <nav aria-label="Main" className="hidden lg:block"><ul className="flex">{links.map(([t, h]) => { const on = path === h || path.startsWith(h + "/"); return <li key={h}><Link href={h} aria-current={on ? "page" : undefined} className={`flex min-h-11 items-center rounded-full px-4 font-semibold hover:bg-mist ${on ? "bg-mist" : ""}`}>{t}</Link></li>; })}</ul></nav>;
+  return <nav aria-label="Main" className="hidden xl:block"><ul className="flex">{links.map(([t, h]) => { const on = path === h || path.startsWith(h + "/"); return <li key={h}><Link href={h} aria-current={on ? "page" : undefined} className={`flex min-h-11 items-center rounded-full px-4 font-semibold hover:bg-mist ${on ? "bg-mist" : ""}`}>{t}</Link></li>; })}</ul></nav>;
 }
 export function Menu({ links, signedIn }: { links: [string, string][]; signedIn: string | null }) {
   const ref = useRef<HTMLDialogElement>(null), path = usePathname(), [open, setOpen] = useState(false);
   useEffect(() => { ref.current?.close(); }, [path]);
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => { ref.current?.showModal(); setOpen(true); }} className="grid size-11 cursor-pointer place-items-center rounded-full hover:bg-mist"><List className="size-7" aria-hidden /></button>
       <dialog ref={ref} aria-label="Menu" onClose={() => setOpen(false)} className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-5">
         <div className="flex h-full flex-col">

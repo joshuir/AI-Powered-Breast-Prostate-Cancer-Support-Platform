@@ -1,5 +1,5 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { notifications, users } from "@/db/schema";
 import { BRAND } from "@/content/brand";
@@ -12,7 +12,11 @@ export const notifyMail = (u: { email: string; name: string }, title: string, bo
  * Never put symptoms, results or diagnoses in `title` or `body`: emails are not a safe place for them.
  * Demo accounts have made-up addresses, so nothing is ever emailed to them.
  */
-export async function notify(userId: string, title: string, body: string, url?: string, { email = true, inApp = true }: { email?: boolean; inApp?: boolean } = {}) {
+export async function notify(userId: string, title: string, body: string, url?: string, { email = true, inApp = true, once = 0 }: { email?: boolean; inApp?: boolean; once?: number } = {}) {
+  if (once) { // several things at once make one notification, not one each
+    const [same] = await db.select({ id: notifications.id }).from(notifications).where(and(eq(notifications.userId, userId), eq(notifications.title, title), url ? eq(notifications.url, url) : isNull(notifications.url), isNull(notifications.readAt), gt(notifications.createdAt, new Date(Date.now() - once * 60_000)))).limit(1);
+    if (same) return;
+  }
   if (inApp) await db.insert(notifications).values({ userId, title, body, url });
   if (!email || !mailReady()) return;
   try {

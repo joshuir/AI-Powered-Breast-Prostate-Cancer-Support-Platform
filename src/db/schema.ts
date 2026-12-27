@@ -1,6 +1,7 @@
-import { boolean, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, customType, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
+const bytea = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => "bytea", fromDriver: (v) => Buffer.from(v), toDriver: (v) => v });
 const created = () => at("created_at").notNull().defaultNow();
 
 export const roleEnum = pgEnum("role", ["SUPER_ADMIN", "PLATFORM_ADMIN", "CLINICAL_ADMIN", "DOCTOR", "RADIOLOGIST", "SPECIALIST_NURSE", "COORDINATOR", "SUPPORT", "PATIENT"]);
@@ -22,6 +23,7 @@ export const users = pgTable("users", {
   mfaLastStep: integer("mfa_last_step"), // stops a code being used twice
   demo: boolean("demo").notNull().default(false), // fictional account. Never mixes with real people (see src/server/demo.ts)
   createdAt: created(),
+  deleteAfter: at("delete_after"), // set when someone asks to delete their account; removed by the daily clean-up
 }, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
 
 export const sessions = pgTable("sessions", {
@@ -97,6 +99,11 @@ export const sources = pgTable("sources", {
   published: text("published"), // as stated by the publisher; null when no date is given
   checkedOn: text("checked_on").notNull(), // ISO date we last read it
   review: reviewStatus("review").notNull().default("AWAITING_REVIEW"),
+  editedAt: at("edited_at"),
+  linkState: text("link_state"), // ok | blocked | broken, from the daily check
+  linkCheckedAt: at("link_checked_at"),
+  stamp: text("stamp"), // what the page said about its own last change
+  changedAt: at("changed_at"), // the publisher changed the page since we last read it
 });
 
 export type Block = { id?: string; h?: string; p?: string; list?: string[]; urgent?: boolean; cite?: string[] };
@@ -114,6 +121,8 @@ export const topics = pgTable("topics", {
   reviewedBy: uuid("reviewed_by").references(() => users.id),
   reviewedAt: at("reviewed_at"),
   sort: integer("sort").notNull().default(0),
+  editedAt: at("edited_at"), // set when staff edit it here. The seed never overwrites an edited row
+  hidden: boolean("hidden").notNull().default(false),
 }, (t) => [uniqueIndex("topics_slug_idx").on(t.specialtyId, t.slug)]);
 
 export const topicSources = pgTable("topic_sources", {
@@ -180,6 +189,9 @@ export const faqs = pgTable("faqs", {
   question: text("question").notNull(),
   answer: text("answer").notNull(),
   sort: integer("sort").notNull().default(0),
+  editedAt: at("edited_at"), // set when staff edit it here. The seed never overwrites an edited row
+  hidden: boolean("hidden").notNull().default(false),
+  seedKey: text("seed_key"), // the question as first written, so an edited one is not added twice
 });
 
 export const glossary = pgTable("glossary", {
@@ -192,6 +204,8 @@ export const glossary = pgTable("glossary", {
   aliases: jsonb("aliases").$type<string[]>().notNull().default([]),
   related: jsonb("related").$type<string[]>().notNull().default([]),
   article: text("article"), // slug of the encyclopaedia entry this word belongs to
+  editedAt: at("edited_at"), // set when staff edit it here. The seed never overwrites an edited row
+  hidden: boolean("hidden").notNull().default(false),
 });
 
 /**
@@ -214,6 +228,7 @@ export const searchDocuments = pgTable("search_documents", {
   patientId: uuid("patient_id").references(() => users.id, { onDelete: "cascade" }),
   system: text("system"), // body system, for the encyclopaedia filter
   embedding: jsonb("embedding").$type<number[]>(), // only when an OpenAI key is set at build time
+  meaning: jsonb("meaning").$type<number[]>(), // our own word-meaning vector, always present after a build
 }, (t) => [index("search_vis_idx").on(t.visibility)]);
 
 /** Daily totals only. No visitor, account or IP address is ever stored here. */
@@ -241,6 +256,8 @@ export const articles = pgTable("articles", {
   reviewedBy: uuid("reviewed_by").references(() => users.id),
   reviewedAt: at("reviewed_at"),
   sort: integer("sort").notNull().default(0),
+  editedAt: at("edited_at"), // set when staff edit it here. The seed never overwrites an edited row
+  hidden: boolean("hidden").notNull().default(false),
 });
 export const articleSources = pgTable("article_sources", {
   article: text("article").notNull().references(() => articles.slug, { onDelete: "cascade" }),
@@ -257,6 +274,7 @@ export const profiles = pgTable("profiles", {
   updatedAt: at("updated_at").notNull().defaultNow(),
   health: text("health"), // sealed JSON: history, medicines, allergies and more (see HealthSchema)
   healthUpdatedAt: at("health_updated_at"),
+  contact: text("contact"), // sealed JSON: emergency contact, language, preferred way to be contacted
 });
 
 export const urgencyEnum = pgEnum("urgency", ["EMERGENCY", "URGENT", "SOON", "ROUTINE"]);
@@ -286,6 +304,7 @@ export const documents = pgTable("documents", {
   studyDate: text("study_date"), // YYYY-MM-DD, when the scan or test was done
   bodyPart: text("body_part").notNull().default(""),
   createdAt: created(),
+  ready: boolean("ready").notNull().default(true), // false while a large file is still arriving
 }, (t) => [index("documents_patient_idx").on(t.patientId)]);
 
 /** A clinician's feedback on one document, with optional numbered marks on an image. Both sealed. */
@@ -316,6 +335,7 @@ export const followUps = pgTable("follow_ups", {
   dueOn: text("due_on").notNull(), // YYYY-MM-DD
   doneAt: at("done_at"),
   createdAt: created(),
+  remindedOn: text("reminded_on"), // YYYY-MM-DD of the last reminder
 }, (t) => [index("follow_patient_idx").on(t.patientId)]);
 
 export const notifications = pgTable("notifications", {
@@ -383,3 +403,54 @@ export const photos = pgTable("photos", {
   data: text("data").notNull(),
   updatedAt: at("updated_at").notNull().defaultNow(),
 });
+
+/** Large files are kept in sealed pieces, so an MRI or CT file can be sent and read a little at a time. */
+export const documentParts = pgTable("document_parts", {
+  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  n: integer("n").notNull(),
+  size: integer("size").notNull(),
+  data: bytea("data").notNull(),
+}, (t) => [primaryKey({ columns: [t.documentId, t.n] })]);
+
+/** Private messages between one patient and one clinician. Message text is sealed. */
+export const conversations = pgTable("conversations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  patientId: uuid("patient_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  practitionerId: uuid("practitioner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: created(),
+  lastAt: at("last_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("conversations_pair_idx").on(t.patientId, t.practitionerId), index("conversations_practitioner_idx").on(t.practitionerId, t.lastAt)]);
+export const messages = pgTable("messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(), // sealed
+  documentId: uuid("document_id").references(() => documents.id, { onDelete: "set null" }),
+  readAt: at("read_at"),
+  createdAt: created(),
+}, (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)]);
+
+/** Short-lived set-up notes that let two browsers connect a video visit directly. Never the call itself. Deleted within a day. */
+export const callSignals = pgTable("call_signals", {
+  id: serial("id").primaryKey(),
+  appointmentId: uuid("appointment_id").notNull().references(() => appointments.id, { onDelete: "cascade" }),
+  fromId: uuid("from_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  createdAt: created(),
+}, (t) => [index("call_signals_idx").on(t.appointmentId, t.id)]);
+
+/** Every saved version of a page, word, question or source, so any change can be seen and undone. */
+export const contentRevisions = pgTable("content_revisions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(), // article | topic | term | faq | source | setting
+  ref: text("ref").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  author: text("author").notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: created(),
+}, (t) => [index("content_revisions_idx").on(t.kind, t.ref, t.createdAt)]);
+export const siteSettings = pgTable("site_settings", { key: text("key").primaryKey(), value: text("value").notNull(), updatedAt: at("updated_at").notNull().defaultNow() });
+
+/** Word meanings for search, worked out from our own pages at build time (src/server/meaning.ts). */
+export const searchWords = pgTable("search_words", { word: text("word").primaryKey(), v: jsonb("v").$type<number[]>().notNull() });

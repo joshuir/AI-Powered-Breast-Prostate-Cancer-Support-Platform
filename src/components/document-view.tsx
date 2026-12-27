@@ -2,17 +2,21 @@ import { ArrowSquareOut, DownloadSimple } from "@phosphor-icons/react/dist/ssr";
 import { bytes } from "./care";
 import { day, dayTime, DoctorBox, DoctorTag } from "./ui";
 import { MarkedImage } from "./marked-image";
+import { ScanViewer } from "./scan-viewer";
 import type { readDocument } from "@/server/care";
 
 type D = NonNullable<Awaited<ReturnType<typeof readDocument>>>;
 export const isImage = (mime: string) => /^image\/(png|jpeg|webp)$/.test(mime);
-/** The file itself: an image with the latest marks, or a link for PDFs and DICOM files. */
+/** What the scan viewer needs: this file and the other slices of the same scan. */
+export const scanFiles = (d: D) => { const files = d.series.map((x) => ({ id: x.id, name: x.name, url: x.id === d.doc.id && d.inline ? d.inline : `/account/documents/${x.id}` })); return { files, start: Math.max(0, files.findIndex((x) => x.id === d.doc.id)) }; };
+/** The file itself: an image or scan with the latest marks, or a link for PDFs. */
 export function DocumentFile({ d, showMarks = true }: { d: D; showMarks?: boolean }) {
   const href = `/account/documents/${d.doc.id}`;
   return (
     <div className="space-y-3">
       {isImage(d.doc.mime) ? <MarkedImage src={d.inline ?? `${href}?view=1`} alt={`${d.doc.kind}${d.doc.bodyPart ? `, ${d.doc.bodyPart}` : ""}`} marks={showMarks ? d.reviews.find((r) => r.marks.length)?.marks ?? [] : []} />
-        : <p className="rounded-box bg-mist p-5">{d.doc.mime === "application/dicom" ? "This is a DICOM scan file. Download it to open in a DICOM viewer; it cannot be shown in the browser yet." : "This is a PDF document."}</p>}
+        : d.doc.mime === "application/dicom" ? <ScanViewer {...scanFiles(d)} markFile={d.doc.id} marks={showMarks ? d.reviews.find((r) => r.marks.length)?.marks ?? [] : []} />
+        : <p className="rounded-box bg-mist p-5">This is a PDF document.</p>}
       <div className="flex flex-wrap gap-2">{d.doc.mime === "application/pdf" && !d.inline && <a href={`${href}?view=1`} target="_blank" rel="noopener noreferrer" className="btn btn-line btn-sm">Open<ArrowSquareOut className="size-4" aria-hidden /></a>}<a href={d.inline ?? href} download={d.inline ? d.doc.name : undefined} className="btn btn-line btn-sm"><DownloadSimple className="size-4" aria-hidden />Download</a></div>
     </div>
   );

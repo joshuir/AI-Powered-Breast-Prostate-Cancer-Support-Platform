@@ -25,6 +25,7 @@ async function main() {
     const { drizzle } = await import("drizzle-orm/pglite");
     await migrate(drizzle(lite), folder);
     await seed();
+    const { learnMeaning } = await import("@/server/meaning"); console.log("Search by meaning:", await learnMeaning());
     writeFileSync(FILE, Buffer.from(await (await lite.dumpDataDir("gzip")).arrayBuffer()));
     writeFileSync("preview-db.key", randomBytes(32)); // signs demo sign-ins, new for every build
     await lite.close();
@@ -33,6 +34,7 @@ async function main() {
     const { migrate } = await import("drizzle-orm/postgres-js/migrator");
     await migrate(db, folder);
     await seed();
+    const { learnMeaning } = await import("@/server/meaning"); console.log("Search by meaning:", await learnMeaning());
     await embedPublic(db);
     const { demoOn } = await import(".");
     if (demoOn && process.env.APP_ENCRYPTION_KEY) { const { resetDemo } = await import("@/server/demo"); await resetDemo(); console.log("Demo accounts are ready."); }

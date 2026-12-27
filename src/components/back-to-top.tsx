@@ -16,7 +16,7 @@ export function BackToTop() {
     scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   return (
-    <button type="button" onClick={up} inert={!on} aria-label="Back to top" data-on={on} className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-20 grid size-12 cursor-pointer place-items-center rounded-full bg-brand text-white shadow-[0_6px_20px_rgba(10,13,20,.28)] ring-2 ring-white transition-[opacity,translate,background-color] duration-200 ease-out hover:bg-deep data-[on=false]:pointer-events-none data-[on=false]:translate-y-3 data-[on=false]:opacity-0 motion-reduce:transition-none sm:bottom-6 sm:right-6 print:hidden">
+    <button type="button" onClick={up} inert={!on} aria-label="Back to top" data-on={on} className="fixed bottom-[calc(1rem+var(--lift,0px)+env(safe-area-inset-bottom))] right-4 z-20 grid size-12 cursor-pointer place-items-center rounded-full bg-brand text-white shadow-[0_6px_20px_rgba(10,13,20,.28)] ring-2 ring-white transition-[opacity,translate,background-color] duration-200 ease-out hover:bg-deep data-[on=false]:pointer-events-none data-[on=false]:translate-y-3 data-[on=false]:opacity-0 motion-reduce:transition-none sm:bottom-[calc(1.5rem+var(--lift,0px))] sm:right-6 print:hidden">
       <ArrowUp weight="bold" className="size-5" aria-hidden />
     </button>
   );

@@ -18,9 +18,9 @@ function Choice({ name, value, checked, onChange, children, type = "radio" }: { 
   return <label className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-ctl border-[1.5px] px-4 py-2.5 transition-colors ${checked ? "border-brand bg-[#eef4ff]" : "border-line hover:border-ink"}`}><input type={type} name={name} value={value} checked={checked} onChange={onChange} className="size-5 shrink-0 accent-brand" /><span>{children}</span></label>;
 }
 
-export function Assessment({ sources, signedIn, patient, aiOn }: { sources: Src; signedIn: boolean; patient: boolean; aiOn: boolean }) {
+export function Assessment({ sources, signedIn, patient, aiOn, known }: { sources: Src; signedIn: boolean; patient: boolean; aiOn: boolean; known?: Partial<Answers> }) {
   const [step, setStep] = useState(0), [agree, setAgree] = useState(false), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [result, setResult] = useState<Result | null>(null);
-  const [a, setA] = useState<Answers>({ age: 0, sex: "not_said", symptoms: [], emergencies: [], smoking: "never", alcohol: "none", family: [], conditions: [], story: "" });
+  const [a, setA] = useState<Answers>({ age: 0, sex: "not_said", symptoms: [], emergencies: [], smoking: "never", alcohol: "none", family: [], conditions: [], story: "", ...known });
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => { head.current?.focus(); }, [step, result]);
   const set = (p: Partial<Answers>) => setA((x) => ({ ...x, ...p }));
@@ -47,7 +47,7 @@ export function Assessment({ sources, signedIn, patient, aiOn }: { sources: Src;
     setBusy(false);
   };
 
-  if (result) return <ResultView r={result} sources={sources} signedIn={signedIn} patient={patient} restart={() => { setResult(null); setStep(0); setAgree(false); setA({ age: 0, sex: "not_said", symptoms: [], emergencies: [], smoking: "never", alcohol: "none", family: [], conditions: [], story: "" }); }} head={head} />;
+  if (result) return <ResultView r={result} sources={sources} signedIn={signedIn} patient={patient} restart={() => { setResult(null); setStep(0); setAgree(false); setA({ age: 0, sex: "not_said", symptoms: [], emergencies: [], smoking: "never", alcohol: "none", family: [], conditions: [], story: "", ...known }); }} head={head} />;
 
   const emergency = step === 1 && a.emergencies.length > 0;
   return (
@@ -70,6 +70,7 @@ export function Assessment({ sources, signedIn, patient, aiOn }: { sources: Src;
         </>}
 
         {step === 2 && <>
+          {known?.age ? <p className="rounded-ctl bg-mist px-4 py-3">Filled in from your profile. Change anything that is wrong.</p> : null}
           <div className="max-w-xs"><label htmlFor="age" className="mb-1.5 block font-semibold">Your age in years</label><input id="age" type="number" inputMode="numeric" min={16} max={110} value={a.age || ""} onChange={(e) => set({ age: Number(e.target.value) })} className="input" /></div>
           <fieldset><legend className="mb-2 font-semibold">Sex recorded at birth</legend><p className="mb-3 text-[15px] text-soft">Some cancers affect only certain organs, so this changes the questions.</p><div className="grid gap-2 sm:grid-cols-2">{([["female", "Female"], ["male", "Male"], ["intersex", "Intersex"], ["not_said", "Prefer not to say"]] as [Sex, string][]).map(([v, t]) => <Choice key={v} name="sex" value={v} checked={a.sex === v} onChange={() => set({ sex: v, menopause: v === "female" ? a.menopause : undefined })}>{t}</Choice>)}</div></fieldset>
           {a.sex === "female" && a.age >= 35 && <fieldset><legend className="mb-2 font-semibold">Have your periods stopped for a year or more (menopause)?</legend><div className="grid gap-2 sm:grid-cols-2"><Choice name="meno" value="yes" checked={a.menopause === true} onChange={() => set({ menopause: true })}>Yes</Choice><Choice name="meno" value="no" checked={a.menopause === false} onChange={() => set({ menopause: false })}>No, or not sure</Choice></div></fieldset>}

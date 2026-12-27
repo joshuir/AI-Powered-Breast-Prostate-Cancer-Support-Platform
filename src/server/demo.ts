@@ -1,11 +1,13 @@
 import "server-only";
 import { inArray, or } from "drizzle-orm";
 import { accountsOpen, db, demoOn } from "@/db";
-import { appointments, assessments, availability, careAssignments, clinicalNotes, consents, documents, documentReviews, followUps, notifications, photos, practitioners, profiles, reminderPrefs, reminders, specialties, users } from "@/db/schema";
+import { appointments, assessments, availability, careAssignments, clinicalNotes, consents, conversations, documentParts, documents, documentReviews, followUps, messages, notifications, photos, practitioners, profiles, reminderPrefs, reminders, specialties, users } from "@/db/schema";
 import * as files from "@/content/demo/files";
 import type { Answers } from "@/content/assessment";
 import type { Health } from "@/content/records";
 import { decide } from "./assess/engine";
+import { practiceScan } from "@/content/demo/scan";
+import { sealBytes } from "./files";
 import { practice } from "./assess/explain";
 import { seal } from "./auth/crypto";
 import { planReminders } from "./reminders";
@@ -13,7 +15,9 @@ import { planReminders } from "./reminders";
 /**
  * Fictional accounts that show what the platform does.
  *
- * Two can sign in: a patient and a doctor. The rest only fill the lists. `users.demo` keeps them apart from real people:
+ * Two can sign in anywhere: a patient and a doctor. A content manager can sign in only where there is no real
+ * database (`accountsOpen` is false), because that role can change the public pages.
+ * The rest only fill the lists. `users.demo` keeps them apart from real people:
  *  - demo doctors are listed and bookable only for demo patients, and real doctors only for everyone else
  *  - canOpenRecord refuses any mix of demo and real
  *  - nothing is emailed to them, and their password and sign-in settings cannot be changed on the site
@@ -25,10 +29,11 @@ import { planReminders } from "./reminders";
  */
 const id = (n: number) => `d0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const isSeeded = (x: string) => x.startsWith("d0000000-0000-4000-8000-");
-export const DEMO = { patient: id(1), doctor: id(2), radiologist: id(3) };
+export const DEMO = { patient: id(1), doctor: id(2), radiologist: id(3), manager: id(8) };
 const HASH = {
   patient: "scrypt$L5yHRnEILxS+RCecWX+7qA==$1wvbRHsivv+CzL95obuDJe6PlwsYQBz3z8pqXY0y5uk=",
   doctor: "scrypt$otF3gHPnwIgBD0gYDDBDGA==$PVtR5ZX0QEljgFYtNNf7KvvashsSvN+StDAby2U6g5Y=",
+  manager: "scrypt$Pyx8CjilFFx1LmS+SnAQew==$uK/69wpbDfh2UvjR1OtMopgJTSCN8QcRtP2yQrKGbiY=",
 };
 const PEOPLE = [
   { id: DEMO.patient, name: "Ama Owusu", email: "patient@anidaso.example", role: "PATIENT" as const, passwordHash: HASH.patient },
@@ -38,6 +43,7 @@ const PEOPLE = [
   { id: id(5), name: "Yaw Darko", email: "yaw@anidaso.example", role: "PATIENT" as const, passwordHash: null },
   { id: id(6), name: "Akosua Frimpong", email: "akosua@anidaso.example", role: "PATIENT" as const, passwordHash: null },
   { id: id(7), name: "Kojo Antwi", email: "kojo@anidaso.example", role: "PATIENT" as const, passwordHash: null },
+  ...(accountsOpen ? [] : [{ id: DEMO.manager, name: "Naa Lamptey", email: "manager@anidaso.example", role: "CLINICAL_ADMIN" as const, passwordHash: HASH.manager }]),
 ];
 const [ama, kwame, efua, esi, yaw, akosua, kojo] = PEOPLE.map((p) => p.id);
 
@@ -66,6 +72,7 @@ export async function resetDemo() {
       const row = { ...p, status: "ACTIVE" as const, demo: true, emailVerifiedAt: ago(60), createdAt: ago(60), mfaSecret: null, mfaEnabledAt: null, mfaLastStep: null };
       await tx.insert(users).values(row).onConflictDoUpdate({ target: users.id, set: row });
     }
+    await tx.delete(conversations).where(or(inArray(conversations.patientId, ids), inArray(conversations.practitionerId, ids)));
     await tx.delete(documents).where(inArray(documents.patientId, ids));
     await tx.delete(clinicalNotes).where(inArray(clinicalNotes.patientId, ids));
     await tx.delete(followUps).where(inArray(followUps.patientId, ids));
@@ -109,6 +116,9 @@ export async function resetDemo() {
       doc(2, "Blood or laboratory test", "sample-blood-test.pdf", "application/pdf", files.bloodTest, "", 10, 9),
       doc(3, "Mammogram", "sample-mammogram.jpg", "image/jpeg", files.mammogram, "left breast", 3, 2, "The new scan you asked for"),
     ]);
+    const scan = practiceScan();
+    await tx.insert(documents).values({ id: id(304), patientId: ama, uploadedBy: efua, kind: "MRI scan", name: "practice-scan.dcm", mime: "application/dicom", size: scan.length, data: "", bodyPart: "practice shapes", studyDate: iso(ago(6)), createdAt: ago(5), note: "Drawn by computer to try the scan viewer. It does not show a person." });
+    await tx.insert(documentParts).values({ documentId: id(304), n: 0, size: scan.length, data: sealBytes(scan) });
     await tx.insert(documentReviews).values({ id: id(320), documentId: id(301), authorId: efua, createdAt: ago(12), body: seal("The ultrasound shows one smooth, well-defined area. This pattern is usually harmless, but Dr Boateng and I would like a mammogram to be sure. I have marked the area."), marks: seal(JSON.stringify([{ x: 0.54, y: 0.49, label: "Smooth area to compare with the mammogram" }])) });
 
     const appt = (n: number, patientId: string, practitionerId: string, startsAt: Date, mode: "VIRTUAL" | "IN_PERSON", status: "CONFIRMED" | "COMPLETED" | "CANCELLED" | "MISSED", reason: string, o: { createdAt?: Date; videoLink?: string; cancelReason?: string } = {}) => {
@@ -120,7 +130,7 @@ export async function resetDemo() {
       appt(2, ama, efua, on(-15, 11), "IN_PERSON", "COMPLETED", "Breast ultrasound", { createdAt: ago(18) }),
       appt(3, ama, kwame, on(-7, 14), "VIRTUAL", "COMPLETED", "Talk about the ultrasound", { createdAt: ago(12) }),
       appt(4, ama, kwame, on(-10, 9), "VIRTUAL", "CANCELLED", "Follow-up call", { createdAt: ago(13), cancelReason: "Rescheduled" }),
-      appt(5, ama, kwame, tomorrow, "VIRTUAL", "CONFIRMED", "Go through the mammogram together", { videoLink: "https://meet.anidaso.example/demo-room" }),
+      appt(5, ama, kwame, tomorrow, "VIRTUAL", "CONFIRMED", "Go through the mammogram together"),
       appt(6, ama, efua, on(9, 11), "IN_PERSON", "CONFIRMED", "Repeat scan if needed", { createdAt: ago(1) }),
       appt(7, esi, kwame, soon, "IN_PERSON", "CONFIRMED", "Six-month check", { createdAt: ago(5) }),
       appt(8, esi, kwame, on(-28, 9, 30), "VIRTUAL", "COMPLETED", "Results of last scan", { createdAt: ago(35) }),
@@ -143,9 +153,20 @@ export async function resetDemo() {
       { patientId: ama, createdBy: kwame, title: "Write down your questions for the call", detail: "Bring a relative if you like", dueOn: iso(tomorrow), createdAt: ago(2) },
       { patientId: yaw, createdBy: kwame, title: "Repeat PSA blood test", dueOn: iso(on(1, 0)), createdAt: ago(8) },
     ]);
+    const talk = async (n: number, patientId: string, practitionerId: string, lines: [string, string, Date, boolean][]) => { // who, text, when, read
+      await tx.insert(conversations).values({ id: id(500 + n), patientId, practitionerId, lastAt: lines.at(-1)![2], createdAt: lines[0][2] });
+      await tx.insert(messages).values(lines.map(([authorId, body, createdAt, read]) => ({ conversationId: id(500 + n), authorId, body: seal(body), createdAt, readAt: read ? new Date(+createdAt + H) : null })));
+    };
+    await talk(1, ama, kwame, [
+      [ama, "Good morning Doctor. Should I stop my blood pressure tablets before the mammogram?", ago(4, 3), true],
+      [kwame, "Good morning Ama. No, please take them as usual. On the day, do not use deodorant or powder, because it can show up on the picture.", ago(4, 1), true],
+      [ama, "Thank you. I have added the mammogram to my documents.", ago(2), true],
+      [kwame, "I can see it, thank you. We will go through it together on our call. Please write down any questions.", ago(1, 2), false],
+    ]);
+    await talk(2, yaw, kwame, [[yaw, "Doctor, do I need to fast before the PSA blood test?", ago(0, 7), false]]);
     await tx.insert(notifications).values([
       { userId: ama, title: "A doctor reviewed your document", body: "Dr Efua Sarpong left feedback on your ultrasound.", url: `/account/documents/${id(301)}/view`, createdAt: ago(12), readAt: ago(11) },
-      { userId: ama, title: "Video link added", body: "The link for your next online appointment is ready.", url: "/account/appointments", createdAt: ago(1) },
+      { userId: ama, title: "Your next visit is online", body: "The video room opens on your Appointments page.", url: "/account/appointments", createdAt: ago(1) },
       { userId: kwame, title: "A patient shared a document", body: "Ama Owusu added a mammogram to their record.", url: `/clinic/patients/${ama}#documents`, createdAt: ago(2), readAt: ago(1) },
       { userId: kwame, title: "New appointment booked", body: "A patient booked an in-person appointment.", url: "/clinic/appointments", createdAt: ago(0, 4) },
     ]);

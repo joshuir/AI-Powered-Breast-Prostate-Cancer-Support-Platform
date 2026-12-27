@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
-import { ArrowRight, ChatCircleText, FileImage, FilePdf, Warning } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ChatCircleDots, ChatCircleText, FileImage, FilePdf, Warning } from "@phosphor-icons/react/dist/ssr";
 import { db } from "@/db";
 import { careAssignments } from "@/db/schema";
 import { ApptLine, box, bytes, Empty, StatusTag, UrgencyTag } from "@/components/care";
 import { Check, Field, Form, Submit } from "@/components/form";
 import { day, dayTime, DoctorBox, DoctorTag } from "@/components/ui";
-import { addFollowUp, addNote, finishFollowUp, uploadDocument } from "@/app/care-actions";
-import { DOC_KINDS, HEALTH_FIELDS, LIFESTYLE, type Health } from "@/content/records";
+import { addFollowUp, addNote, finishFollowUp } from "@/app/care-actions";
+import { PrintButton } from "@/components/print";
+import { UploadForm } from "@/components/upload";
+import { groupScans } from "@/lib/scans";
+import { HEALTH_FIELDS, LIFESTYLE, type Health } from "@/content/records";
 import { requireUser } from "@/server/auth/current";
 import { record } from "@/server/care";
 import { canOpenRecord } from "@/server/records";
@@ -34,7 +37,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (mine) await db.update(careAssignments).set({ lastViewedAt: new Date() }).where(eq(careAssignments.id, mine.id));
   const newer = (d: Date | null | undefined) => Boolean(d && (!seen || d > seen));
   const p = r.profile, h = r.health, years = age(p?.dateOfBirth), now = Date.now();
-  const upcoming = r.appointments.filter((a) => a.status === "CONFIRMED" && a.startsAt.getTime() > now).reverse(), past = r.appointments.filter((a) => !upcoming.includes(a));
+  const upcoming = r.appointments.filter((a) => a.status === "CONFIRMED" && +a.endsAt > now).reverse(), past = r.appointments.filter((a) => !upcoming.includes(a));
   const changes = [newer(p?.healthUpdatedAt) && "health profile", r.documents.some((d) => newer(d.createdAt) && d.uploadedBy === id) && "new documents", r.assessments.some((a) => newer(a.createdAt)) && "new symptom checks"].filter(Boolean) as string[];
 
   return (
@@ -44,6 +47,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <dl className="flex flex-wrap gap-x-6 gap-y-1 text-[15px]">{p?.dateOfBirth && <div><dt className="inline text-soft">Born </dt><dd className="inline font-semibold">{day(new Date(p.dateOfBirth))}</dd></div>}{p?.phone && <div><dt className="inline text-soft">Phone </dt><dd className="inline font-semibold"><a className="link" href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a></dd></div>}<div><dt className="inline text-soft">Email </dt><dd className="inline font-semibold">{r.patient.email}</dd></div></dl></div>
       </div>
       {changes.length > 0 && seen && <p role="status" className="rounded-box bg-sky p-4 font-semibold">Changed since you last opened this record ({dayTime(seen)}): {changes.join(", ")}.</p>}
+      <div className="flex flex-wrap items-center gap-3"><Link href={`/clinic/messages?with=${id}`} className="btn btn-line btn-sm"><ChatCircleDots className="size-5" aria-hidden />Send a message</Link><PrintButton>Print this record</PrintButton></div>
+      {r.contact && (r.contact.emergencyName || r.contact.language || r.contact.reachBy) && <dl className="grid gap-4 rounded-box bg-paper p-5 ring-1 ring-line sm:grid-cols-3">{r.contact.emergencyName && <div><dt className="text-[15px] text-soft">Emergency contact</dt><dd className="font-semibold">{r.contact.emergencyName}{r.contact.emergencyRelation && `, ${r.contact.emergencyRelation}`}{r.contact.emergencyPhone && <a className="link block" href={`tel:${r.contact.emergencyPhone.replace(/[^\d+]/g, "")}`}>{r.contact.emergencyPhone}</a>}</dd></div>}{r.contact.language && <div><dt className="text-[15px] text-soft">Language</dt><dd className="font-semibold">{r.contact.language}</dd></div>}{r.contact.reachBy && <div><dt className="text-[15px] text-soft">Best way to reach them</dt><dd className="font-semibold">{r.contact.reachBy}</dd></div>}</dl>}
       {h?.allergies && <p className="flex gap-3 rounded-box bg-alert-tint p-4 text-alert"><Warning weight="fill" className="mt-0.5 size-5 shrink-0" aria-hidden /><span><strong>Allergies:</strong> {h.allergies}</span></p>}
 
       <nav aria-label="Record sections" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">{SECTIONS.map(([a, t]) => <a key={a} href={`#${a}`} className="min-h-11 shrink-0 content-center rounded-full bg-paper px-4 font-semibold ring-1 ring-line hover:ring-deep">{t}</a>)}</nav>
@@ -63,10 +68,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       </div>
 
       <section id="documents" className={`${box} scroll-mt-24`}><h2 className="text-xl">Scans and documents</h2>
-        {r.documents.length ? <ul className="mt-4 grid gap-3 md:grid-cols-2">{r.documents.map((d) => { const I = d.mime === "application/pdf" ? FilePdf : FileImage; return <li key={d.id}><Link href={`/clinic/documents/${d.id}`} className="group flex h-full items-start gap-3 rounded-ctl bg-mist p-4 hover:ring-1 hover:ring-deep"><I weight="duotone" className="size-8 shrink-0 text-brand" aria-hidden /><span className="min-w-0 flex-1"><strong className="block">{d.kind}{d.bodyPart ? `, ${d.bodyPart}` : ""}</strong><span className="text-[15px] text-soft">{d.studyDate ? `Done ${day(new Date(d.studyDate))} · ` : ""}{bytes(d.size)} · added {day(d.createdAt)} by {r.names.get(d.uploadedBy)}</span>
+        {r.documents.length ? <ul className="mt-4 grid gap-3 md:grid-cols-2">{groupScans(r.documents).map((d) => { const I = d.mime === "application/pdf" ? FilePdf : FileImage; return <li key={d.id}><Link href={`/clinic/documents/${d.id}`} className="group flex h-full items-start gap-3 rounded-ctl bg-mist p-4 hover:ring-1 hover:ring-deep"><I weight="duotone" className="size-8 shrink-0 text-brand" aria-hidden /><span className="min-w-0 flex-1"><strong className="block">{d.kind}{d.bodyPart ? `, ${d.bodyPart}` : ""}</strong><span className="text-[15px] text-soft">{d.studyDate ? `Done ${day(new Date(d.studyDate))} · ` : ""}{d.slices.length > 1 ? `${d.slices.length} slices · ` : ""}{bytes(d.slices.reduce((n, x) => n + x.size, 0))} · added {day(d.createdAt)} by {r.names.get(d.uploadedBy)}</span>
           <span className="mt-1.5 flex flex-wrap gap-1.5">{newer(d.createdAt) && d.uploadedBy === id && <span className="tag bg-sky text-ink">New</span>}{d.reviews.length ? <span className="tag bg-deep text-white"><ChatCircleText weight="fill" className="size-4" aria-hidden />{d.reviews.length} review{d.reviews.length > 1 ? "s" : ""}</span> : <span className="tag bg-alert-tint text-alert">Not reviewed</span>}</span></span><ArrowRight className="arrow size-5 shrink-0" aria-hidden /></Link></li>; })}</ul> : <div className="mt-4"><Empty>No documents yet.</Empty></div>}
         <details className="mt-5"><summary className="link min-h-11 cursor-pointer content-center">Add a document to this record</summary>
-          <Form action={uploadDocument} className="mt-3 grid gap-4 md:grid-cols-2"><input type="hidden" name="patientId" value={id} /><Field label="What is it?" name="kind" options={[...DOC_KINDS]} /><Field label="Date of the scan or test (optional)" name="studyDate" type="date" /><Field label="Body area (optional)" name="bodyPart" maxLength={80} /><Field label="File" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.dcm" /><div><Submit className="btn btn-main btn-sm">Upload</Submit></div></Form></details></section>
+          <div className="mt-3"><UploadForm patientId={id} /></div></details></section>
 
       <section id="notes" className={`${box} scroll-mt-24`}><h2 className="text-xl">Clinical notes</h2>
         <Form action={addNote} className="mt-4 space-y-4"><input type="hidden" name="patientId" value={id} /><Field label="New note" name="body" rows={4} /><Check name="shared">Show this note to the patient</Check><Submit className="btn btn-main btn-sm">Save note</Submit></Form>

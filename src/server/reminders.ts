@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { appointments, reminderPrefs, reminders, users } from "@/db/schema";
 import { leadLabel, REMINDER_DEFAULT, REMINDER_TIMES, type ReminderPrefs } from "@/content/reminders";
 import { namesOf } from "./booking";
+import { remindFollowUps } from "./housekeeping";
 import { cancelMail, scheduleMail } from "./mail";
 import { notify, notifyMail } from "./notify";
 
@@ -88,9 +89,9 @@ export async function planMissing() {
 }
 
 /** Everyone's due reminders, at most once a minute per server. Called quietly while the site is in use. */
-let last = 0;
+let last = 0, hourly = 0;
 export async function sweep() {
   if (Date.now() - last < 60_000) return;
   last = Date.now();
-  try { await runDue(); } catch (e) { console.error("Reminder sweep failed:", (e as Error).message); }
+  try { await runDue(); if (Date.now() - hourly > 3_600_000) { hourly = Date.now(); await remindFollowUps(); } } catch (e) { console.error("Reminder sweep failed:", (e as Error).message); }
 }

@@ -84,6 +84,25 @@ export function SearchBox({ dark, placeholder = "Search cancers, symptoms, tests
   );
 }
 
+type Paper = { id: string; title: string; authors: string; journal: string; year: string; url: string; open: boolean; review: boolean; cited: number };
+/** Published papers for the same words. Loaded only when asked for, because it uses an outside database. */
+function Papers({ q }: { q: string }) {
+  const [sort, setSort] = useState<"best" | "new">("best"), [r, setR] = useState<{ papers?: Paper[]; error?: string } | null>(null), [busy, setBusy] = useState(false);
+  const run = async (s = sort) => {
+    setBusy(true); setSort(s);
+    try { const a = await fetch("/api/research", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ q, sort: s }) }); setR(await a.json()); } catch { setR({ error: "The research database is not answering right now. Use the links beside the results." }); }
+    setBusy(false);
+  };
+  useEffect(() => { setR(null); setSort("best"); }, [q]);
+  return (
+    <section aria-labelledby="papers" className="mt-12"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 id="papers" className="text-2xl">Research papers</h2><p className="mt-1 max-w-[60ch] text-[15px] text-soft">Published studies on “{q}” from Europe PMC. They are written for professionals. One study is rarely the whole answer.</p></div>
+      {r?.papers?.length ? <label className="flex items-center gap-2 text-[15px]"><span className="font-semibold">Order</span><select value={sort} onChange={(e) => run(e.target.value as "best" | "new")} className="input !min-h-11 !w-auto py-0"><option value="best">Best match</option><option value="new">Newest</option></select></label> : <button type="button" onClick={() => run()} disabled={busy} className="btn btn-line">{busy ? "Looking" : "Show research papers"}</button>}</div>
+      <div aria-live="polite">{r?.error && <p className="mt-4 text-alert">{r.error}</p>}{r?.papers && !r.papers.length && <p className="mt-4 rounded-ctl bg-mist px-4 py-3 text-soft">No papers found. Try fewer words.</p>}
+        {r?.papers && r.papers.length > 0 && <ul className={`mt-4 border-b border-line ${busy ? "opacity-50" : ""}`}>{r.papers.map((p) => <li key={p.id} className="border-t border-line py-4"><a href={p.url} target="_blank" rel="noopener noreferrer" className="link text-lg">{p.title}<span className="sr-only"> (opens in a new tab)</span></a><p className="mt-1 text-[15px] text-soft">{[p.authors, p.journal, p.year].filter(Boolean).join(". ")}</p><p className="mt-1.5 flex flex-wrap gap-1.5">{p.review && <span className="tag bg-sky text-ink">Review of studies</span>}{p.open && <span className="tag bg-mist text-ink">Free to read</span>}{p.cited > 0 && <span className="tag bg-mist text-soft">Cited {p.cited} times</span>}</p></li>)}</ul>}</div>
+    </section>
+  );
+}
+
 const FILTERS: [string, string][] = [["", "Everything"], ["cancer", "Cancer types"], ["section", "Symptoms, causes, treatment"], ["term", "Medical words"], ["topic", "Breast and prostate guides"], ["faq", "Questions"], ["source", "Trusted sources"]];
 
 export function FullSearch({ specialties, systems }: { specialties: { slug: string; name: string }[]; systems: string[] }) {
@@ -120,10 +139,11 @@ export function FullSearch({ specialties, systems }: { specialties: { slug: stri
           {list.length > 0 && <ul className="border-b border-line">{list.map((h) => { const ext = external(h.url); const inner = <span><span className="block text-lg font-semibold group-hover:underline">{h.title}{ext && <ArrowSquareOut className="ml-1 inline size-4" aria-hidden />}</span><span className="block text-soft">{h.summary}</span><span className="mt-1 block text-[14px] text-soft">{r!.kinds[h.kind]}{h.specialty && `, ${specialties.find((s) => s.slug === h.specialty)?.name.toLowerCase() ?? ""}`}</span></span>;
             return <li key={h.id}>{ext ? <a href={h.url} target="_blank" rel="noopener noreferrer" className="row group">{inner}<span className="sr-only"> (opens in a new tab)</span></a> : <Link href={h.url} className="row group">{inner}</Link>}</li>; })}</ul>}
         </div>
+        {asked && !r?.error && <Papers q={asked} />}
       </div>
       <aside className="space-y-6">
-        <div className="rounded-box bg-deep p-6 text-white"><BookOpen weight="duotone" className="size-7 text-sky" aria-hidden /><h2 className="mt-3 text-lg">Research and trials</h2>
-          {asked ? <><p className="mt-2 text-[15px] text-white/80">Look for studies on “{asked}” in trusted research databases. These open on other websites and send them your search words.</p>
+        <div className="rounded-box bg-deep p-6 text-white"><BookOpen weight="duotone" className="size-7 text-sky" aria-hidden /><h2 className="mt-3 text-lg">More research and trials</h2>
+          {asked ? <><p className="mt-2 text-[15px] text-white/80">Look for “{asked}” in trusted research databases. These open on other websites and send them your search words.</p>
             <ul className="mt-4 space-y-2">{[["PubMed", `https://pubmed.ncbi.nlm.nih.gov/?term=${enc}+cancer`], ["Europe PMC", `https://europepmc.org/search?query=${enc}%20cancer`], ["Cochrane Library", `https://www.cochranelibrary.com/search?text=${enc}`], ["ClinicalTrials.gov", `https://clinicaltrials.gov/search?cond=${enc}`]].map(([t, u]) => <li key={t}><a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1.5 font-semibold text-sky underline underline-offset-4">{t}<ArrowSquareOut className="size-4" aria-hidden /><span className="sr-only"> (opens in a new tab)</span></a></li>)}</ul></>
             : <p className="mt-2 text-[15px] text-white/80">After you search, links to PubMed, Europe PMC, Cochrane and ClinicalTrials.gov appear here.</p>}
         </div>

@@ -66,3 +66,6 @@
   html { scroll-behavior: auto; }
   .strike { background: linear-gradient(currentColor, currentColor) 0 55% / 100% 1.5px no-repeat; }
 }
+
+/* The back-to-top button sits above the assistant button when both are on the page. */
+body:has([data-assistant]) { --lift: 4.25rem; }

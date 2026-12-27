@@ -13,7 +13,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ b
   const { user } = await requireUser(), { booked } = await searchParams;
   const all = dataOpen && user.role === "PATIENT" ? await appointmentsFor(user) : [];
   const prefs = dataOpen ? await prefsOf(user.id) : REMINDER_DEFAULT;
-  const now = Date.now(), upcoming = all.filter((a) => a.status === "CONFIRMED" && a.startsAt.getTime() > now).reverse(), past = all.filter((a) => !(a.status === "CONFIRMED" && a.startsAt.getTime() > now));
+  const now = Date.now(), upcoming = all.filter((a) => a.status === "CONFIRMED" && +a.endsAt > now).reverse(), past = all.filter((a) => !(a.status === "CONFIRMED" && +a.endsAt > now));
   return (
     <div className="space-y-6"><div className="flex flex-wrap items-end justify-between gap-4"><h1>Appointments</h1><Link href="/specialists" className="btn btn-main">Book an appointment</Link></div>
       {booked && all.some((a) => a.id === booked) && <p role="status" className="flex items-center gap-2 rounded-box bg-sky px-5 py-4 font-semibold"><CheckCircle weight="fill" className="size-6" aria-hidden />Booked. We sent you a confirmation, and you will be reminded {prefs.minutes.length ? `${leadList(prefs.minutes)} before` : "only if you turn reminders on"}.</p>}

@@ -5,22 +5,25 @@ import { Logo } from "@/components/ui";
 import { Consent, ConsentLink, Menu, Nav } from "@/components/chrome";
 import { QuickSearch } from "@/components/search";
 import { current } from "@/server/auth/current";
-import { isStaff } from "@/server/permissions";
+import { isClinician, isStaff } from "@/server/permissions";
 import { getSpecialties } from "@/server/content";
+import { settings } from "@/server/cms";
+import { AssistantButton } from "@/components/assistant";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const [s, specs, h] = await Promise.all([current(), getSpecialties(), headers()]);
-  const mine = s ? (isStaff(s.user.role) ? "/staff" : "/account") : null, ga = process.env.GA_ID || undefined;
-  const links: [string, string][] = [["Cancer types", "/knowledge"], ["Dictionary", "/dictionary"], ["Symptom check", "/assessment"], ["Specialists", "/specialists"], ["Hospitals", "/hospitals"], ["How it works", "/how-it-works"]];
+  const [s, specs, h, site] = await Promise.all([current(), getSpecialties(), headers(), settings()]);
+  const mine = s ? (isClinician(s.user.role) ? "/clinic" : isStaff(s.user.role) ? "/staff" : "/account") : null, ga = process.env.GA_ID || undefined;
+  const links: [string, string][] = [["Cancer types", "/knowledge"], ["Dictionary", "/dictionary"], ["Symptom check", "/assessment"], ["Specialists", "/specialists"], ["Hospitals", "/hospitals"], ["Ask", "/assistant"]];
   const foot: [string, [string, string][]][] = [
     ["Health information", [["Knowledge Centre", "/knowledge"], ["Cancer dictionary", "/dictionary"], ...specs.map((x): [string, string] => [x.centreName, `/${x.slug}`]), ["All resources", "/resources"], ["Search", "/search"]]],
-    ["Care", [["Symptom check", "/assessment"], ["Find a specialist", "/specialists"], ["Find a hospital", "/hospitals"], ["My account", "/account"]]],
+    ["Care", [["Symptom check", "/assessment"], ["Ask about cancer", "/assistant"], ["Find a specialist", "/specialists"], ["Find a hospital", "/hospitals"], ["My account", "/account"]]],
     ["Platform", [["About", "/about"], ["How AI assessment works", "/how-it-works"], ["For professionals", "/professionals"], ["Contact", "/contact"]]],
     ["Your protection", [["Clinical safety", "/safety"], ["Privacy", "/privacy"], ["Terms", "/terms"]]],
   ];
   return (
     <>
       <p className="bg-sky px-4 py-2 text-center text-[15px] font-semibold">Test version. Do not enter real medical details.</p>
+      {site.announcement && <p role="status" className="bg-deep px-4 py-2.5 text-center text-[15px] font-semibold text-white">{site.announcement}</p>}
       <header className="sticky top-0 z-30 bg-paper/95 backdrop-blur">
         <div className="wrap flex h-[72px] items-center justify-between gap-4">
           <Logo /><Nav links={links} />
@@ -37,6 +40,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         </div>
         <p className="wrap border-t border-white/15 py-6 text-[15px] text-white/70">For general information. It does not replace advice from a qualified doctor.</p>
       </footer>
+      <AssistantButton patient={s?.stage === "READY" && s.user.role === "PATIENT"} />
       <Consent gaId={ga} nonce={h.get("x-nonce") ?? undefined} />
     </>
   );

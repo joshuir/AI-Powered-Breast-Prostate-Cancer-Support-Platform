@@ -37,7 +37,7 @@ const CLINICIAN: Permission[] = ["records.view_assigned", "records.write_assigne
 const GRANTS: Record<Role, Permission[]> = {
   SUPER_ADMIN: ["staff.view", "staff.manage", "roles.assign_admin", "patients.list", "content.edit", "messages.handle", "audit.view", "insights.view"],
   PLATFORM_ADMIN: ["staff.view", "staff.manage", "patients.list", "content.edit", "messages.handle", "insights.view"],
-  CLINICAL_ADMIN: ["staff.view", "practitioners.verify", "patients.list", "care.assign", "content.review", "audit.view", "insights.view"],
+  CLINICAL_ADMIN: ["staff.view", "practitioners.verify", "patients.list", "care.assign", "content.edit", "content.review", "audit.view", "insights.view"],
   DOCTOR: CLINICIAN,
   RADIOLOGIST: CLINICIAN,
   SPECIALIST_NURSE: CLINICIAN,

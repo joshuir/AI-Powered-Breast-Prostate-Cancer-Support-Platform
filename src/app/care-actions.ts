@@ -1,13 +1,15 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, desc, eq, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { dataOpen, db } from "@/db";
 import { appointments, assessments, availability, careAssignments, clinicalNotes, consents, documentReviews, documents, followUps, notifications, photos, practitioners, profiles, specialties, users } from "@/db/schema";
 import { requireUser } from "@/server/auth/current";
 import { seal } from "@/server/auth/crypto";
 import { audit } from "@/server/audit";
+import { announceDocument } from "@/server/care";
+import { TYPES, typeOf } from "@/server/files";
 import { canOpenRecord } from "@/server/records";
 import { notify } from "@/server/notify";
 import { openSlots, slotOpen } from "@/server/booking";
@@ -20,7 +22,7 @@ import { can } from "@/server/permissions";
 import { dayTime } from "@/components/ui";
 import { CANCERS } from "@/content/cancers";
 import type { FormState } from "./actions";
-import { HEALTH_CONSENT_VERSION, HealthSchema } from "@/content/records";
+import { HEALTH_CONSENT_VERSION, HealthSchema, REACH_BY } from "@/content/records";
 
 const closed: FormState = { message: "This needs the database, which is not connected on this test version yet." };
 const uuid = z.string().uuid();
@@ -35,9 +37,10 @@ export async function saveProfile(_: FormState, form: FormData): Promise<FormSta
   const p = z.object({
     dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use the date picker").refine((d) => { const t = Date.parse(d); return t < Date.now() && t > Date.parse("1900-01-01"); }, "Enter a real date of birth").or(z.literal("")),
     sex: z.enum(["female", "male", "intersex", "not_said", ""]), phone: z.string().trim().max(30).regex(/^[+\d\s()-]*$/, "Use digits, spaces and + only"), region: z.string().trim().max(80),
+    emergencyName: z.string().trim().max(120), emergencyRelation: z.string().trim().max(60), emergencyPhone: z.string().trim().max(30).regex(/^[+\d\s()-]*$/, "Use digits, spaces and + only"), language: z.string().trim().max(60), reachBy: z.enum(["", ...REACH_BY]),
   }).safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
-  const row = { dateOfBirth: p.data.dateOfBirth || null, sex: p.data.sex || null, phone: p.data.phone || null, region: p.data.region || null, updatedAt: new Date() };
+  const row = { dateOfBirth: p.data.dateOfBirth || null, sex: p.data.sex || null, phone: p.data.phone || null, region: p.data.region || null, contact: seal(JSON.stringify({ emergencyName: p.data.emergencyName, emergencyRelation: p.data.emergencyRelation, emergencyPhone: p.data.emergencyPhone, language: p.data.language, reachBy: p.data.reachBy })), updatedAt: new Date() };
   await db.insert(profiles).values({ userId: user.id, ...row }).onConflictDoUpdate({ target: profiles.userId, set: row });
   revalidatePath("/account/profile");
   return { ok: true, message: "Saved" };
@@ -82,13 +85,6 @@ export async function withdrawHealthConsent(form: FormData) {
 
 // ---------- documents ----------
 import { DOC_KINDS as KINDS } from "@/content/records";
-const TYPES: Record<string, (b: Uint8Array) => boolean> = {
-  "application/pdf": (b) => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46,
-  "image/png": (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
-  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8,
-  "image/webp": (b) => String.fromCharCode(...b.slice(8, 12)) === "WEBP",
-  "application/dicom": (b) => String.fromCharCode(...b.slice(128, 132)) === "DICM",
-};
 export async function uploadDocument(_: FormState, form: FormData): Promise<FormState> {
   if (!dataOpen) return closed;
   const { user } = await requireUser();
@@ -102,16 +98,14 @@ export async function uploadDocument(_: FormState, form: FormData): Promise<Form
   if (!(f instanceof File) || f.size === 0) return { errors: { file: "Choose a file" }, values };
   if (f.size > 4 * 1024 * 1024) return { errors: { file: "The file must be 4 MB or smaller" }, values };
   const bytes = new Uint8Array(await f.arrayBuffer());
-  const mime = f.name.toLowerCase().endsWith(".dcm") ? "application/dicom" : f.type;
-  if (!TYPES[mime]?.(bytes)) return { errors: { file: "Upload a PDF, JPEG, PNG, WebP or DICOM (.dcm) file" }, values };
+  const mime = typeOf(bytes);
+  if (!mime) return { errors: { file: "Upload a PDF, JPEG, PNG, WebP or DICOM file" }, values };
   const name = f.name.replace(/[^\w.() -]/g, "_").slice(-120) || "document";
   const note = String(form.get("note") ?? "").trim().slice(0, 300), bodyPart = String(form.get("bodyPart") ?? "").trim().slice(0, 80);
   const study = String(form.get("studyDate") ?? "");
   if (study && (!/^\d{4}-\d{2}-\d{2}$/.test(study) || Date.parse(study) > Date.now() + 86_400_000)) return { errors: { studyDate: "Choose the date of the scan or test, not a future date" }, values };
   const [d] = await db.insert(documents).values({ patientId, uploadedBy: user.id, kind: kind.data, name, mime, size: f.size, data: seal(Buffer.from(bytes).toString("base64")), note, bodyPart, studyDate: study || null }).returning({ id: documents.id });
-  await audit({ actor: user, action: "document.uploaded", subject: ["document", d.id], detail: { patient: patientId, size: f.size } });
-  if (!mine) await notify(patientId, "A document was added to your record", "Your care team added a document to your record.", "/account/documents");
-  else for (const id of await careTeam(patientId)) await notify(id, "A patient shared a document", `${user.name} added a ${kind.data.toLowerCase()} to their record.`, `/clinic/patients/${patientId}#documents`);
+  await announceDocument(user, { id: d.id, patientId, kind: kind.data, size: f.size });
   revalidatePath(mine ? "/account/documents" : `/clinic/patients/${patientId}`);
   return { ok: true, message: `Uploaded ${name}` };
 }
@@ -126,7 +120,7 @@ export async function reviewDocument(_: FormState, form: FormData): Promise<Form
   const body = String(form.get("body") ?? "").trim();
   if (body.length < 2) return { errors: { body: "Write your feedback for the patient" } };
   if (body.length > 3000) return { errors: { body: "Please keep this under 3,000 characters" }, values: { body } };
-  const marks = z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), label: z.string().trim().max(200) })).max(20).safeParse(JSON.parse(String(form.get("marks") || "[]")));
+  const marks = z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), label: z.string().trim().max(200), f: z.number().int().min(0).max(5000).optional() })).max(20).safeParse(JSON.parse(String(form.get("marks") || "[]")));
   if (!marks.success) return { message: "The marks on the image could not be saved. Please try again.", values: { body } };
   await db.insert(documentReviews).values({ documentId: id.data, authorId: user.id, body: seal(body), marks: marks.data.length ? seal(JSON.stringify(marks.data)) : null });
   await audit({ actor: user, action: "document.reviewed", subject: ["document", id.data], detail: { patient: doc.patientId, marks: marks.data.length } });
@@ -137,9 +131,9 @@ export async function reviewDocument(_: FormState, form: FormData): Promise<Form
 
 export async function deleteDocument(form: FormData) {
   const { user } = await requireUser();
-  const id = uuid.parse(form.get("id"));
-  const hit = await db.delete(documents).where(and(eq(documents.id, id), eq(documents.uploadedBy, user.id))).returning({ id: documents.id, patientId: documents.patientId });
-  if (hit.length) await audit({ actor: user, action: "document.deleted", subject: ["document", id], detail: { patient: hit[0].patientId } });
+  const ids = z.array(uuid).min(1).max(300).parse(form.getAll("id"));
+  const hit = await db.delete(documents).where(and(inArray(documents.id, ids), eq(documents.uploadedBy, user.id))).returning({ id: documents.id, patientId: documents.patientId });
+  if (hit.length) await audit({ actor: user, action: "document.deleted", subject: ["document", hit[0].id], detail: { patient: hit[0].patientId, files: hit.length } });
   revalidatePath("/account/documents"); revalidatePath(`/clinic/patients/${hit[0]?.patientId}`);
 }
 

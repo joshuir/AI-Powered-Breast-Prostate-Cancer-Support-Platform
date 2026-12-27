@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PRIVATE = /^\/(account|staff|clinic|sign-in|register|setup|confirm|new-password|forgot-password|two-step|api)(\/|$)/;
+const PRIVATE = /^\/(account|staff|clinic|visit|sign-in|register|setup|confirm|new-password|forgot-password|two-step|api)(\/|$)/;
 
 /** Adds a fresh security policy to every page, and keeps private pages out of caches and search engines. */
 export function proxy(req: NextRequest) {
@@ -15,8 +15,8 @@ export function proxy(req: NextRequest) {
     `img-src 'self' data:${ga ? " https://*.google-analytics.com" : ""}`,
     "font-src 'self'",
     `connect-src 'self'${ga ? " https://*.google-analytics.com https://*.analytics.google.com" : ""}${dev ? " ws:" : ""}`,
-    // Google Maps is framed only on the hospital finder
-    `frame-src ${req.nextUrl.pathname.startsWith("/hospitals") ? "https://www.google.com https://maps.google.com" : "'none'"}`,
+    // Only the hospital finder shows a Google map. Every page allows it, because links between pages do not load a new policy
+    `frame-src https://www.google.com https://maps.google.com`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; ");
   const headers = new Headers(req.headers);

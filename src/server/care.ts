@@ -1,13 +1,16 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, notExists, or } from "drizzle-orm";
 import { accountsOpen, db } from "@/db";
 import { isSeeded } from "./demo";
 import { appointments, assessments, careAssignments, clinicalNotes, documents, documentReviews, followUps, notifications, practitioners, profiles, specialties, users } from "@/db/schema";
 import { open } from "./auth/crypto";
+import { audit } from "./audit";
+import { notify } from "./notify";
 import { canOpenRecord } from "./records";
 import type { Role } from "./permissions";
 import { namesOf } from "./booking";
-import { HealthSchema, type Health } from "@/content/records";
+import { groupScans } from "@/lib/scans";
+import { HealthSchema, READING, type Contact, type Health } from "@/content/records";
 
 type Actor = { id: string; name: string; role: Role };
 const safeOpen = (s: string) => { try { return open(s); } catch { return ""; } };
@@ -19,7 +22,7 @@ export async function record(patientId: string, opts: { forPatient: boolean }) {
     db.select().from(profiles).where(eq(profiles.userId, patientId)),
     db.select().from(appointments).where(eq(appointments.patientId, patientId)).orderBy(desc(appointments.startsAt)),
     db.select({ id: assessments.id, urgency: assessments.urgency, mode: assessments.mode, createdAt: assessments.createdAt, reviewedAt: assessments.reviewedAt, reviewedBy: assessments.reviewedBy }).from(assessments).where(eq(assessments.patientId, patientId)).orderBy(desc(assessments.createdAt)),
-    db.select({ id: documents.id, kind: documents.kind, name: documents.name, mime: documents.mime, size: documents.size, note: documents.note, uploadedBy: documents.uploadedBy, createdAt: documents.createdAt, studyDate: documents.studyDate, bodyPart: documents.bodyPart }).from(documents).where(eq(documents.patientId, patientId)).orderBy(desc(documents.createdAt)),
+    db.select({ id: documents.id, kind: documents.kind, name: documents.name, mime: documents.mime, size: documents.size, note: documents.note, uploadedBy: documents.uploadedBy, createdAt: documents.createdAt, studyDate: documents.studyDate, bodyPart: documents.bodyPart }).from(documents).where(and(eq(documents.patientId, patientId), eq(documents.ready, true))).orderBy(desc(documents.createdAt)),
     db.select().from(clinicalNotes).where(opts.forPatient ? and(eq(clinicalNotes.patientId, patientId), eq(clinicalNotes.shared, true)) : eq(clinicalNotes.patientId, patientId)).orderBy(desc(clinicalNotes.createdAt)),
     db.select().from(followUps).where(eq(followUps.patientId, patientId)).orderBy(asc(followUps.dueOn)),
     db.select({ id: careAssignments.id, practitionerId: careAssignments.practitionerId, startedAt: careAssignments.startedAt, specialty: specialties.name, area: specialties.slug, profession: practitioners.profession }).from(careAssignments).innerJoin(specialties, eq(specialties.id, careAssignments.specialtyId)).leftJoin(practitioners, eq(practitioners.userId, careAssignments.practitionerId)).where(and(eq(careAssignments.patientId, patientId), isNull(careAssignments.endedAt))),
@@ -34,11 +37,12 @@ export async function record(patientId: string, opts: { forPatient: boolean }) {
     documents: docs.map((d) => ({ ...d, reviews: reviews.filter((r) => r.documentId === d.id).map((r) => ({ id: r.id, authorId: r.authorId, createdAt: r.createdAt, body: safeOpen(r.body), marks: r.marks ? (JSON.parse(safeOpen(r.marks) || "[]") as Mark[]) : [] })) })),
     notes: notes.map((n) => ({ ...n, body: safeOpen(n.body) })),
     followUps: follow, care,
+    contact: (() => { try { return profile?.contact ? (JSON.parse(safeOpen(profile.contact)) as Contact) : null; } catch { return null; } })(),
   };
 }
 
 /** One saved assessment, opened only for its patient or a clinician allowed to see the record. */
-export type Mark = { x: number; y: number; label: string };
+export type Mark = { x: number; y: number; label: string; f?: number };
 function openHealth(sealed: string): Health | null { try { return HealthSchema.partial().parse(JSON.parse(safeOpen(sealed) || "{}")) as Health; } catch { return null; } }
 
 export async function readAssessment(id: string, actor: Actor) {
@@ -71,7 +75,10 @@ export async function clinic(actor: Actor) {
     db.select({ id: assessments.id, patientId: assessments.patientId, urgency: assessments.urgency, createdAt: assessments.createdAt }).from(assessments).where(and(inArray(assessments.patientId, ids), isNull(assessments.reviewedAt))).orderBy(desc(assessments.createdAt)),
     db.select().from(followUps).where(and(inArray(followUps.patientId, ids), isNull(followUps.doneAt), lt(followUps.dueOn, new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)))).orderBy(asc(followUps.dueOn)),
   ]) : [[], []];
-  return { reg: reg ?? null, verified, patients: mine, upcoming, toReview, due };
+  // Scans and reports nobody has given feedback on yet: the reading list for radiologists.
+  const scans = ids.length && verified ? await db.select({ id: documents.id, patientId: documents.patientId, kind: documents.kind, bodyPart: documents.bodyPart, createdAt: documents.createdAt, mime: documents.mime, name: documents.name, studyDate: documents.studyDate, uploadedBy: documents.uploadedBy, size: documents.size })
+    .from(documents).where(and(inArray(documents.patientId, ids), eq(documents.ready, true), inArray(documents.kind, [...READING]), notExists(db.select({ id: documentReviews.id }).from(documentReviews).where(eq(documentReviews.documentId, documents.id))))).orderBy(asc(documents.createdAt)) : [];
+  return { reg: reg ?? null, verified, patients: mine, upcoming, toReview, due, scans: groupScans(scans.map((s) => ({ ...s, reviews: [] as unknown[] }))) };
 }
 
 /** Appointments for whichever side is asking. */
@@ -83,14 +90,24 @@ export async function appointmentsFor(actor: Actor) {
 
 /** One document's details and reviews (not the file), for its patient or an allowed clinician. */
 export async function readDocument(id: string, actor: Actor) {
-  const [d] = await db.select({ id: documents.id, patientId: documents.patientId, uploadedBy: documents.uploadedBy, kind: documents.kind, name: documents.name, mime: documents.mime, size: documents.size, note: documents.note, studyDate: documents.studyDate, bodyPart: documents.bodyPart, createdAt: documents.createdAt }).from(documents).where(eq(documents.id, id));
+  const [d] = await db.select({ id: documents.id, patientId: documents.patientId, uploadedBy: documents.uploadedBy, kind: documents.kind, name: documents.name, mime: documents.mime, size: documents.size, note: documents.note, studyDate: documents.studyDate, bodyPart: documents.bodyPart, createdAt: documents.createdAt }).from(documents).where(and(eq(documents.id, id), eq(documents.ready, true)));
   if (!d) return null;
   const allowed = actor.role === "PATIENT" ? d.patientId === actor.id : await canOpenRecord(actor, d.patientId);
   if (!allowed) return null;
   const rows = await db.select().from(documentReviews).where(eq(documentReviews.documentId, id)).orderBy(desc(documentReviews.createdAt));
   // Without a database, a file added to the demo exists only in this server's memory, so it goes into the page itself.
   let inline: string | undefined;
-  if (!accountsOpen && !isSeeded(id)) { const [f] = await db.select({ data: documents.data }).from(documents).where(eq(documents.id, id)); inline = `data:${d.mime};base64,${safeOpen(f.data)}`; }
+  if (!accountsOpen && !isSeeded(id) && d.size <= 4 * 1024 * 1024) { const [f] = await db.select({ data: documents.data }).from(documents).where(eq(documents.id, id)); if (f.data) inline = `data:${d.mime};base64,${safeOpen(f.data)}`; }
+  // the other slices of the same scan, so the viewer can move through all of them
+  const series = d.mime === "application/dicom" ? (await db.select({ id: documents.id, name: documents.name }).from(documents).where(and(eq(documents.patientId, d.patientId), eq(documents.ready, true), eq(documents.mime, d.mime), eq(documents.kind, d.kind), eq(documents.bodyPart, d.bodyPart), d.studyDate ? eq(documents.studyDate, d.studyDate) : isNull(documents.studyDate))).limit(400)).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true })) : [];
   const names = await namesOf([d.uploadedBy, d.patientId, ...rows.map((r) => r.authorId)]);
-  return { doc: d, names, inline, reviews: rows.map((r) => ({ id: r.id, authorId: r.authorId, createdAt: r.createdAt, body: safeOpen(r.body), marks: r.marks ? (JSON.parse(safeOpen(r.marks) || "[]") as Mark[]) : [] })) };
+  return { doc: d, names, inline, series, reviews: rows.map((r) => ({ id: r.id, authorId: r.authorId, createdAt: r.createdAt, body: safeOpen(r.body), marks: r.marks ? (JSON.parse(safeOpen(r.marks) || "[]") as Mark[]) : [] })) };
+}
+
+/** Tells the other side that a document arrived. */
+export async function announceDocument(user: Actor, d: { id: string; patientId: string; kind: string; size: number }) {
+  await audit({ actor: user, action: "document.uploaded", subject: ["document", d.id], detail: { patient: d.patientId, size: d.size } });
+  if (d.patientId !== user.id) return notify(d.patientId, "A document was added to your record", "Your care team added a document to your record.", "/account/documents", { once: 30 });
+  const team = await db.select({ id: careAssignments.practitionerId }).from(careAssignments).where(and(eq(careAssignments.patientId, d.patientId), isNull(careAssignments.endedAt)));
+  for (const t of team) await notify(t.id, "A patient shared a document", `${user.name} added a ${d.kind.toLowerCase()} to their record.`, `/clinic/patients/${d.patientId}#documents`, { once: 30 });
 }

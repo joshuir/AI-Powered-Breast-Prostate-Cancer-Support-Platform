@@ -2,6 +2,7 @@ export type SourceSeed = { key: string; organisation: string; title: string; url
 export const CHECKED_ON = "2026-12-24";
 const NCI = "National Cancer Institute";
 export const SOURCES: SourceSeed[] = [
+  { key: "nci-dictionary", organisation: NCI, title: "Dictionary of Cancer Terms", url: "https://www.cancer.gov/publications/dictionaries/cancer-terms", published: null, checked: "2026-12-27" },
   { key: "who-breast", organisation: "World Health Organization", title: "Breast cancer: fact sheet", url: "https://www.who.int/news-room/fact-sheets/detail/breast-cancer", published: "3 July 2026" },
   { key: "afro-breast", organisation: "WHO Regional Office for Africa", title: "Evaluation and workup for suspected breast cancer using a primary health care approach", url: "https://afro.who.int/publications/evaluation-and-workup-suspected-breast-cancer-using-primary-health-care-approach", published: "14 August 2026" },
   { key: "nci-b-diagnosis", organisation: NCI, title: "How breast cancer is diagnosed", url: "https://www.cancer.gov/types/breast/diagnosis", published: "2 December 2025" },

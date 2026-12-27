@@ -3,6 +3,7 @@ import { Robot } from "@phosphor-icons/react/dist/ssr";
 import { DURATIONS, EMERGENCIES, RISKS, SYMPTOMS, URGENCY, type Answers, type Urgency } from "@/content/assessment";
 import type { Engine } from "@/server/assess/engine";
 import type { Explanation } from "@/server/assess/explain";
+import { PrintButton } from "./print";
 import { box, UrgencyTag } from "./care";
 import { AiDisclaimer, Confidence } from "./disclaimer";
 import { dayTime, DoctorBox, DoctorTag } from "./ui";
@@ -14,7 +15,7 @@ export function AssessmentDetail({ at, urgency, mode, data, review, reviewer, re
   const { answers: a, engine: e, text: t } = data;
   return (
     <div className="space-y-6">
-      <div><p className="text-soft">{dayTime(at)}</p><h1 className="mt-1">Symptom check</h1><div className="mt-3 flex flex-wrap gap-2"><UrgencyTag u={urgency} /><span className="tag bg-mist text-soft">{mode === "ai" ? "AI explanation" : "Fixed explanation"}</span></div></div>
+      <div><p className="text-soft">{dayTime(at)}</p><h1 className="mt-1">Symptom check</h1><div className="mt-3 flex flex-wrap gap-2"><UrgencyTag u={urgency} /><span className="tag bg-mist text-soft">{mode === "ai" ? "AI explanation" : "Fixed explanation"}</span></div><div className="mt-4 print:hidden"><PrintButton>Print or save as PDF</PrintButton></div></div>
       {review ? <DoctorBox><DoctorTag>Reviewed by {reviewer}{reviewedAt ? `, ${dayTime(reviewedAt)}` : ""}</DoctorTag><p className="mt-3 whitespace-pre-line text-lg">{review}</p></DoctorBox> : <p className="rounded-box bg-paper p-5 text-soft">{clinician ? "Not reviewed yet." : "A doctor has not reviewed this yet. If your symptoms get worse, do not wait: see a health worker."}</p>}
       <AiDisclaimer />
       {children}

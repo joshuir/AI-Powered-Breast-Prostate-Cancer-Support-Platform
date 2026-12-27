@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+/** Kinds a radiologist or pathologist reads. */
+export const READING = ["MRI scan", "CT scan", "PET scan", "Ultrasound", "X-ray", "Mammogram", "Pathology report", "Biopsy result"] as const;
+/** Who to call and how to talk with the patient. Sealed in `profiles.contact`. */
+export type Contact = { emergencyName: string; emergencyRelation: string; emergencyPhone: string; language: string; reachBy: string };
+export const REACH_BY = ["Phone call", "Text message", "Message on this site", "Email"] as const;
 /** Kinds of document a patient or clinician can add to a record. */
 export const DOC_KINDS = ["MRI scan", "CT scan", "PET scan", "Ultrasound", "X-ray", "Mammogram", "Pathology report", "Biopsy result", "Blood or laboratory test", "Letter from a doctor", "Prescription", "Other"] as const;
 export const IMAGING = new Set<string>(["MRI scan", "CT scan", "PET scan", "Ultrasound", "X-ray", "Mammogram"]);

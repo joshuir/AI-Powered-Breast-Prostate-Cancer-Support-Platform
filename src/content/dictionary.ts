@@ -1,15 +1,17 @@
+import { MORE } from "./dictionary-more";
 /**
  * The cancer dictionary. Plain-language meanings, written from the listed sources.
  * Format: term, meaning, category, source key, related terms, other names, encyclopaedia entry.
  * Terms already in topics.ts GLOSSARY are merged with these by the seed (this list wins on duplicates).
  */
 export const CATEGORIES = ["Cancer types", "Body and cells", "Causes and risk", "Tests and diagnosis", "Stages and grades", "Treatment", "Side effects and care", "Research and statistics"] as const;
-type Row = [term: string, meaning: string, category: (typeof CATEGORIES)[number], source?: string, related?: string[], aliases?: string[], article?: string];
+export type Row = [term: string, meaning: string, category: (typeof CATEGORIES)[number], source?: string, related?: string[], aliases?: string[], article?: string];
 
 const T = "Cancer types", B = "Body and cells", C = "Causes and risk", D = "Tests and diagnosis", S = "Stages and grades", R = "Treatment", E = "Side effects and care", X = "Research and statistics";
 const nci = "nci-what-is-cancer", stg = "nci-staging", trt = "nci-treatment-types", scr = "nci-screening";
 
 export const DICTIONARY: Row[] = [
+  ...MORE,
   // Cancer types and tumours
   ["Cancer", "A group of diseases in which abnormal cells divide without control and can spread to other parts of the body.", T, nci, ["Tumour", "Metastasis", "Malignant"], ["malignancy"], "what-is-cancer"],
   ["Tumour", "A lump formed when cells grow and divide more than they should. It can be benign or malignant.", T, nci, ["Benign", "Malignant"], ["tumor", "growth", "mass", "neoplasm"]],

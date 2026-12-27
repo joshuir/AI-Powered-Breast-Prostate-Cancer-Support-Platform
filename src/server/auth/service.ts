@@ -8,7 +8,7 @@ import { authTokens, consents, recoveryCodes, sessions, users } from "@/db/schem
 import { audit } from "@/server/audit";
 import { count } from "@/server/counts";
 import { mailReady, sendMail } from "@/server/mail";
-import { can, isStaff, manageableRoles, type Role } from "@/server/permissions";
+import { can, isClinician, isStaff, manageableRoles, type Role } from "@/server/permissions";
 import { indexPerson } from "@/server/search";
 import { BRAND } from "@/content/brand";
 import { checkPassword, hashPassword, matchTotp, newToken, newTotpSecret, open, seal, sha256 } from "./crypto";
@@ -142,7 +142,7 @@ export async function readSession(token: string | undefined, { touch = true } = 
   if (!row) return null;
   const { sessions: s, users: u } = row, now = Date.now();
   const idle = IDLE_MIN[isStaff(u.role) ? "staff" : "patient"] * 60_000;
-  if (u.status !== "ACTIVE" || (u.demo && !demoOn) || +s.expiresAt < now || +s.lastSeenAt + idle < now) {
+  if (u.status !== "ACTIVE" || (u.demo && (!demoOn || (isStaff(u.role) && !isClinician(u.role)))) || +s.expiresAt < now || +s.lastSeenAt + idle < now) {
     await db.delete(sessions).where(eq(sessions.tokenHash, s.tokenHash));
     return null;
   }

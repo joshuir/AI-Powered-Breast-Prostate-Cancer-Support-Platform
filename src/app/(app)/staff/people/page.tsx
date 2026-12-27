@@ -9,7 +9,7 @@ export const metadata = { title: "Staff" };
 const STATUS = { ACTIVE: ["Active", "bg-sky"], INVITED: ["Invited", "bg-mist"], SUSPENDED: ["Suspended", "bg-alert-tint text-alert"] } as const;
 export default async function Page() {
   const { user } = await requireUser("staff.view"), roles = manageableRoles(user.role), opts = roles.map((r): [string, string] => [r, ROLES[r]]);
-  const rows = await db.select().from(users).leftJoin(practitioners, eq(practitioners.userId, users.id)).where(and(ne(users.role, "PATIENT"), eq(users.demo, false))).orderBy(asc(users.name));
+  const rows = await db.select().from(users).leftJoin(practitioners, eq(practitioners.userId, users.id)).where(and(ne(users.role, "PATIENT"), eq(users.demo, user.demo))).orderBy(asc(users.name));
   return <div className="space-y-6"><h1>Staff</h1>
     {roles.length > 0 && <section className="rounded-box bg-paper p-6 sm:p-8"><h2 className="mb-5 text-xl">Invite someone</h2><Form action={invite} className="grid items-start gap-5 md:grid-cols-3"><Field label="Full name" name="name" autoComplete="off" /><Field label="Email" name="email" type="email" autoComplete="off" /><Field label="Role" name="role" options={opts} /><Submit className="btn btn-main md:col-start-1">Send invitation</Submit></Form></section>}
     <ul className="space-y-3">{rows.map(({ users: u, practitioners: p }) => { const mine = u.id !== user.id && roles.includes(u.role), [label, tone] = STATUS[u.status]; return <li key={u.id} className="rounded-box bg-paper p-5 sm:px-8">

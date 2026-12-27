@@ -15,6 +15,6 @@ const config: NextConfig = {
   outputFileTracingIncludes: { "/**": ["./preview-db.tar.gz", "./preview-db.key", "./node_modules/@electric-sql/pglite/dist/*.{wasm,data,js,tar.gz}"] },
   poweredByHeader: false,
   experimental: { serverActions: { bodySizeLimit: "5mb" } }, // medical documents up to 4 MB
-  headers: async () => [{ source: "/(.*)", headers }],
+  headers: async () => [{ source: "/(.*)", headers }, { source: "/visit/:id", headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()" }] }],
 };
 export default config;

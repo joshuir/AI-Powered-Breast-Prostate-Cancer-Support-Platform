@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { ArrowRight, ArrowUpRight, BookOpenText, Books, Heartbeat, Stethoscope } from "@phosphor-icons/react/dist/ssr";
 import { HeroField } from "@/components/hero-field";
 import { ChatText, ClipboardText, Robot, UserCircleCheck } from "@phosphor-icons/react/dist/ssr";
@@ -13,6 +13,7 @@ import { directory } from "@/server/booking";
 import { AiBox, AiTag, DoctorBox, DoctorTag, JsonLd, RowLink, abs } from "@/components/ui";
 import { accountsOpen } from "@/db";
 import { BRAND } from "@/content/brand";
+import { settings } from "@/server/cms";
 import { getFaqs, getItems, getSpecialties } from "@/server/content";
 
 const START: Record<string, [string, string][]> = {
@@ -22,7 +23,7 @@ const START: Record<string, [string, string][]> = {
 export const metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
-  const [specs, faqs, cancers, terms, refs, docs] = await Promise.all([getSpecialties(), getFaqs(), db.$count(articles, eq(articles.kind, "cancer")), db.$count(glossary), db.$count(sources), directory()]);
+  const [site, specs, faqs, cancers, terms, refs, docs] = await Promise.all([settings(), getSpecialties(), getFaqs(), db.$count(articles, and(eq(articles.kind, "cancer"), eq(articles.hidden, false))), db.$count(glossary, eq(glossary.hidden, false)), db.$count(sources), directory()]);
   const stats = { cancers, terms, sources: refs };
   const people = [...new Set((await Promise.all(specs.map((s) => getItems(s.id)))).flat().filter((i) => i.kind === "practitioner_type").map((i) => i.label))];
   return (
@@ -37,8 +38,8 @@ export default async function Home() {
         <div className="wrap pointer-events-none flex min-h-[calc(100dvh-72px)] flex-col justify-end gap-10 pb-10 pt-[300px] sm:pt-[340px] lg:justify-center lg:py-24">
           <div className="pointer-events-auto max-w-[860px]">
             <p className="enter flex items-center gap-2.5 text-[15px] font-semibold text-sky"><span aria-hidden className="relative flex size-2.5"><span className="absolute inset-0 rounded-full bg-sky motion-safe:animate-ping" /><span className="relative size-2.5 rounded-full bg-sky" /></span>Cancer information and care for Ghana</p>
-            <h1 id="hero-title" className="enter mt-5 text-[clamp(2.7rem,1.5rem+4.2vw,4.9rem)] leading-[0.98]" style={{ "--i": 1 } as React.CSSProperties}>Understand cancer.<br /><span className="text-sky">Act early.</span></h1>
-            <p className="enter mt-6 max-w-[42ch] text-lg text-white/80 sm:text-xl" style={{ "--i": 2 } as React.CSSProperties}>Sourced answers on {stats.cancers} cancers, a symptom check that knows when to send you to a doctor, and specialists you can book.</p>
+            <h1 id="hero-title" className="enter mt-5 text-[clamp(2.7rem,1.5rem+4.2vw,4.9rem)] leading-[0.98]" style={{ "--i": 1 } as React.CSSProperties}>{site["hero.title"]}<br /><span className="text-sky">{site["hero.accent"]}</span></h1>
+            <p className="enter mt-6 max-w-[42ch] text-lg text-white/80 sm:text-xl" style={{ "--i": 2 } as React.CSSProperties}>{site["hero.text"] || `Sourced answers on ${stats.cancers} cancers, a symptom check that knows when to send you to a doctor, and specialists you can book.`}</p>
             <div className="enter mt-8 max-w-[560px]" style={{ "--i": 3 } as React.CSSProperties}><SearchBox dark placeholder="Search a cancer, symptom, test or word" /></div>
           </div>
           <nav aria-label="Start here" className="enter pointer-events-auto grid grid-cols-2 gap-px overflow-hidden rounded-box bg-white/12 ring-1 ring-white/12 backdrop-blur-md lg:max-w-[920px] lg:grid-cols-4" style={{ "--i": 4 } as React.CSSProperties}>

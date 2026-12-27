@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Bell, CalendarBlank, CalendarCheck, CheckCircle, Clock, SealCheck, UserCircleGear, Warning } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, Bell, ChatCircleDots, CalendarBlank, CalendarCheck, CheckCircle, Clock, SealCheck, UserCircleGear, Warning } from "@phosphor-icons/react/dist/ssr";
 import { eq } from "drizzle-orm";
 import { dataOpen, db } from "@/db";
 import { availability } from "@/db/schema";
@@ -10,6 +10,7 @@ import { CANCERS } from "@/content/cancers";
 import { leadList } from "@/content/reminders";
 import { requireUser } from "@/server/auth/current";
 import { appointmentsFor, clinic, myNotifications } from "@/server/care";
+import { inbox } from "@/server/messages";
 import { photosOf } from "@/server/photos";
 import { prefsOf } from "@/server/reminders";
 export const metadata = { title: "Welcome" };
@@ -24,7 +25,8 @@ const H2 = ({ icon: I, children, more }: { icon: typeof Bell; children: React.Re
 export default async function Page() {
   const { user } = await requireUser("records.view_assigned");
   if (!dataOpen) return <div className="space-y-6"><h1>Welcome</h1><section className={box}>The clinic needs the database, which is not connected on this test version yet.</section></div>;
-  const [c, all, hours, news, prefs] = await Promise.all([clinic(user), appointmentsFor(user), db.select().from(availability).where(eq(availability.practitionerId, user.id)), myNotifications(user.id), prefsOf(user.id)]);
+  const [c, all, hours, news, prefs, talks] = await Promise.all([clinic(user), appointmentsFor(user), db.select().from(availability).where(eq(availability.practitionerId, user.id)), myNotifications(user.id), prefsOf(user.id), inbox(user)]);
+  const post = talks.filter((t) => t.unread).slice(0, 5);
   const photos = await photosOf([user.id, ...c.patients.map((p) => p.patientId)]);
   const p = c.reg, names = new Map(c.patients.map((x) => [x.patientId, x.name])), mine = all.filter((a) => a.practitionerId === user.id), now = Date.now(), today = new Date().toISOString().slice(0, 10);
   const todays = mine.filter((a) => a.startsAt.toISOString().slice(0, 10) === today && a.status !== "CANCELLED").reverse(), upcoming = mine.filter((a) => a.status === "CONFIRMED" && +a.endsAt > now).reverse(), next = upcoming[0];
@@ -62,6 +64,8 @@ export default async function Page() {
         </div>
 
         <div className="space-y-6">
+          <section className={box}><H2 icon={ChatCircleDots} more={["Open messages", "/clinic/messages"]}>Messages</H2>{post.length ? <ul className="mt-2 divide-y divide-line">{post.map((m) => <li key={m.id}><Link href={`/clinic/messages?with=${m.id}`} className="group flex items-center justify-between gap-3 py-3"><strong>{m.name}</strong><span className="tag bg-sky text-ink">{m.unread} new</span></Link></li>)}</ul> : <div className="mt-4"><Empty>No new messages.</Empty></div>}</section>
+
           <section className={box}><H2 icon={UserCircleGear} more={["Edit", "/clinic/profile"]}>Professional profile</H2>
             {p ? <div className="mt-3 space-y-5"><div><h3 className="text-base">Biography</h3><p className={`mt-1 ${p.bio ? "" : "text-soft"}`}>{p.bio || "Not written yet."}</p></div>
               <div><h3 className="text-base">Qualifications</h3><p className={`mt-1 ${p.qualifications ? "" : "text-soft"}`}>{p.qualifications || "Not added"}{p.experienceYears ? `. ${p.experienceYears} years in practice.` : ""}</p></div>
@@ -79,6 +83,7 @@ export default async function Page() {
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">
         <section id="patients" className={`${box} scroll-mt-24`}><h2 className="text-xl">My patients</h2>{c.patients.length ? <ul className="mt-3 divide-y divide-line">{c.patients.map((x) => { const fu = c.due.filter((f) => f.patientId === x.patientId).length, row = <><Avatar name={x.name} src={photos.get(x.patientId)} size="sm" /><span className="min-w-0 flex-1"><strong className="block">{x.name}</strong><span className="text-[15px] text-soft">With you since {day(x.since)}{fu ? `, ${fu} follow-up${fu > 1 ? "s" : ""} due` : ""}</span></span></>; return <li key={x.patientId}>{c.verified ? <Link href={`/clinic/patients/${x.patientId}`} className="group flex items-center gap-3 py-3">{row}<ArrowRight className="arrow size-5" aria-hidden /></Link> : <span className="flex items-center gap-3 py-3">{row}</span>}</li>; })}</ul> : <div className="mt-4"><Empty>No patients yet. Patients appear here when a coordinator assigns them, or when they share their record while booking with you.</Empty></div>}</section>
+        <section id="scans" className={`${box} scroll-mt-24`}><h2 className="text-xl">Scans waiting for feedback</h2>{c.scans.length ? <ul className="mt-3 divide-y divide-line">{c.scans.slice(0, 8).map((s) => <li key={s.id}><Link href={`/clinic/documents/${s.id}`} className="group flex items-center justify-between gap-3 py-3"><span><strong className="block">{s.kind}{s.bodyPart ? `, ${s.bodyPart}` : ""}</strong><span className="text-[15px] text-soft">{names.get(s.patientId)}, added {day(s.createdAt)}{s.slices.length > 1 ? `, ${s.slices.length} files` : ""}</span></span><ArrowRight className="arrow size-5" aria-hidden /></Link></li>)}</ul> : <div className="mt-4"><Empty>Nothing waiting. Oldest scans come first.</Empty></div>}</section>
         <section className={box}><h2 className="text-xl">Symptom checks to review</h2>{c.toReview.length ? <ul className="mt-3 divide-y divide-line">{c.toReview.slice(0, 8).map((r) => <li key={r.id}><Link href={`/clinic/assessments/${r.id}`} className="group flex items-center justify-between gap-3 py-3"><span><strong className="block">{names.get(r.patientId)}</strong><span className="mt-1 flex flex-wrap items-center gap-2 text-[15px] text-soft"><UrgencyTag u={r.urgency} />{dayTime(r.createdAt)}</span></span><ArrowRight className="arrow size-5" aria-hidden /></Link></li>)}</ul> : <div className="mt-4"><Empty>Nothing waiting.</Empty></div>}</section>
       </div>
     </div>

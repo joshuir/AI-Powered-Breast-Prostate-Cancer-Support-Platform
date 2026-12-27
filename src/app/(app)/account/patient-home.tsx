@@ -1,15 +1,18 @@
 import Link from "next/link";
-import { ArrowRight, Bell, CalendarPlus, CheckCircle, FileArrowUp, FileImage, FilePdf, Heartbeat, IdentificationCard, ListChecks, Stethoscope, UserCircle, VideoCamera, Warning } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, Bell, ChatCircleDots, CalendarPlus, CheckCircle, FileArrowUp, FileImage, FilePdf, Heartbeat, IdentificationCard, ListChecks, Stethoscope, UserCircle, VideoCamera, Warning } from "@phosphor-icons/react/dist/ssr";
 import { dataOpen } from "@/db";
 import { Avatar } from "@/components/avatar";
 import { ApptLine, box, Empty, StatusTag, UrgencyTag } from "@/components/care";
 import { Field, Form, Submit } from "@/components/form";
 import { PhotoPicker } from "@/components/photo-picker";
 import { day, dayTime, DoctorBox, DoctorTag, RowLink } from "@/components/ui";
-import { endCare, finishFollowUp, uploadDocument } from "@/app/care-actions";
-import { DOC_KINDS, HEALTH_FIELDS, LIFESTYLE } from "@/content/records";
+import { UploadForm } from "@/components/upload";
+import { groupScans } from "@/lib/scans";
+import { endCare, finishFollowUp } from "@/app/care-actions";
+import { HEALTH_FIELDS, LIFESTYLE } from "@/content/records";
 import { leadList } from "@/content/reminders";
 import { myNotifications, record } from "@/server/care";
+import { inbox } from "@/server/messages";
 import { photosOf } from "@/server/photos";
 import { prefsOf } from "@/server/reminders";
 import type { User } from "@/server/auth/service";
@@ -27,7 +30,7 @@ const SEX = { female: "Female", male: "Male", intersex: "Intersex", not_said: "N
 export async function PatientHome({ user }: { user: User }) {
   const first = user.name.split(" ")[0];
   if (!dataOpen) return <div className="space-y-6"><h1>Welcome, {first}</h1><section className={box}><p>Your care tools need the database, which is not connected on this test version yet.</p></section></div>;
-  const [r, news, prefs] = await Promise.all([record(user.id, { forPatient: true }), myNotifications(user.id), prefsOf(user.id)]);
+  const [r, news, prefs, post] = await Promise.all([record(user.id, { forPatient: true }), myNotifications(user.id), prefsOf(user.id), inbox(user)]);
   const photos = await photosOf([user.id, ...r.care.map((c) => c.practitionerId)]);
   const now = Date.now(), who = (id: string) => r.names.get(id) ?? "your clinician", p = r.profile, h = r.health;
   const upcoming = r.appointments.filter((a) => a.status === "CONFIRMED" && a.endsAt.getTime() > now).reverse(), past = r.appointments.filter((a) => !upcoming.includes(a));
@@ -38,7 +41,8 @@ export async function PatientHome({ user }: { user: User }) {
   const waiting = r.assessments.find((a) => !a.reviewedAt && (a.urgency === "EMERGENCY" || a.urgency === "URGENT"));
   const steps: [typeof Bell, string, string, string, boolean?][] = [];
   if (waiting && !next) steps.push([Warning, waiting.urgency === "EMERGENCY" ? "Get emergency care" : "See a doctor soon", waiting.urgency === "EMERGENCY" ? "Your last symptom check found signs that need help now. Call 112 or go to the nearest hospital." : "Your last symptom check advised a prompt visit, and you have nothing booked.", waiting.urgency === "EMERGENCY" ? "/safety" : "/specialists", true]);
-  if (next?.mode === "VIRTUAL" && next.videoLink && next.startsAt.getTime() - now < 86_400_000) steps.push([VideoCamera, "Get ready for your video call", `${dayTime(next.startsAt)} with ${who(next.practitionerId)}. Check that your camera and sound work.`, "/account/appointments"]);
+  if (next?.mode === "VIRTUAL" && next.startsAt.getTime() - now < 86_400_000) steps.push([VideoCamera, "Get ready for your video call", `${dayTime(next.startsAt)} with ${who(next.practitionerId)}. Check that your camera and sound work.`, "/account/appointments"]);
+  if (post.some((c) => c.unread)) steps.push([ChatCircleDots, "Read your new messages", `From ${post.filter((c) => c.unread).map((c) => c.name).join(" and ")}.`, "/account/messages"]);
   for (const f of open.slice(0, 2)) steps.push([ListChecks, f.title, `From your care team, due ${day(new Date(f.dueOn))}.`, "#follow-ups"]);
   if (filled < HEALTH_FIELDS.length) steps.push([Heartbeat, filled ? "Finish your health profile" : "Add your health profile", `${filled} of ${HEALTH_FIELDS.length} sections filled. It helps your doctor assess you accurately.`, "/account/profile#health"]);
   if (!next && !waiting) steps.push([CalendarPlus, "Book an appointment", "Online or in person, with a checked specialist.", "/specialists"]);
@@ -82,8 +86,8 @@ export async function PatientHome({ user }: { user: User }) {
             {updates.length ? <div className="mt-4 space-y-4">{updates.slice(0, 5).map((u) => <DoctorBox key={u.id}><DoctorTag>{u.by}, {day(u.at)}</DoctorTag><h3 className="mt-3 text-base">{u.title}</h3>{u.text && <p className="mt-1 whitespace-pre-line">{u.text}</p>}{u.href && <Link href={u.href} className="link mt-1 inline-flex min-h-11 items-center text-[15px]">{u.text ? "See the document" : "Read the review"}</Link>}</DoctorBox>)}</div> : <div className="mt-4"><Empty>When a doctor reviews your symptom checks, scans or reports, their words appear here.</Empty></div>}</section>
 
           <section id="documents" className={`${box} scroll-mt-24`}><H2 icon={FileImage} more={["All documents", "/account/documents"]}>Scans, reports and documents</H2>
-            {r.documents.length > 0 && <ul className="mt-3 grid gap-3 sm:grid-cols-2">{r.documents.slice(0, 4).map((d) => { const I = d.mime === "application/pdf" ? FilePdf : FileImage; return <li key={d.id}><Link href={`/account/documents/${d.id}/view`} className="flex h-full items-start gap-3 rounded-ctl bg-mist p-4 hover:ring-[1.5px] hover:ring-deep"><I weight="duotone" className="size-7 shrink-0 text-brand" aria-hidden /><span className="min-w-0"><strong className="block">{d.kind}{d.bodyPart ? `, ${d.bodyPart}` : ""}</strong><span className="text-[15px] text-soft">Added {day(d.createdAt)}</span>{d.reviews.length > 0 && <span className="tag mt-1.5 bg-deep text-white">Doctor feedback</span>}</span></Link></li>; })}</ul>}
-            <Form action={uploadDocument} className="mt-6 grid gap-4 border-t border-line pt-5 sm:grid-cols-2"><h3 className="text-base sm:col-span-2">Add a scan or report</h3><Field label="File" name="file" type="file" hint="PDF, JPEG, PNG, WebP or DICOM, up to 4 MB" accept=".pdf,.jpg,.jpeg,.png,.webp,.dcm,application/pdf,image/*,application/dicom" /><Field label="What is it?" name="kind" hint="Choose the closest match" options={[...DOC_KINDS]} /><div><Submit>Upload</Submit></div></Form></section>
+            {r.documents.length > 0 && <ul className="mt-3 grid gap-3 sm:grid-cols-2">{groupScans(r.documents).slice(0, 4).map((d) => { const I = d.mime === "application/pdf" ? FilePdf : FileImage; return <li key={d.id}><Link href={`/account/documents/${d.id}/view`} className="flex h-full items-start gap-3 rounded-ctl bg-mist p-4 hover:ring-[1.5px] hover:ring-deep"><I weight="duotone" className="size-7 shrink-0 text-brand" aria-hidden /><span className="min-w-0"><strong className="block">{d.kind}{d.bodyPart ? `, ${d.bodyPart}` : ""}</strong><span className="text-[15px] text-soft">Added {day(d.createdAt)}</span>{d.reviews.length > 0 && <span className="tag mt-1.5 bg-deep text-white">Doctor feedback</span>}</span></Link></li>; })}</ul>}
+            <div className="mt-6 border-t border-line pt-5"><h3 className="mb-4 text-base">Add a scan or report</h3><UploadForm compact /></div></section>
         </div>
 
         <div className="space-y-6">
@@ -100,7 +104,7 @@ export async function PatientHome({ user }: { user: User }) {
             {r.assessments.length ? <ul className="mt-2 divide-y divide-line">{r.assessments.slice(0, 2).map((a) => <li key={a.id}><Link href={`/account/assessments/${a.id}`} className="group flex items-center justify-between gap-3 py-3"><span><strong className="block">{day(a.createdAt)}</strong><span className="mt-1 flex flex-wrap gap-2"><UrgencyTag u={a.urgency} />{a.reviewedAt ? <span className="tag bg-deep text-white">Reviewed</span> : <span className="tag bg-mist text-soft">Not reviewed yet</span>}</span></span><ArrowRight className="arrow size-5 shrink-0" aria-hidden /></Link></li>)}</ul> : <div className="mt-4"><Empty>No symptom checks yet.</Empty></div>}</section>
 
           <section className={box}><h2 className="text-xl">My care team</h2>
-            {r.care.length ? <ul className="mt-3 divide-y divide-line">{r.care.map((c) => <li key={c.id} className="flex items-start gap-3 py-3"><Avatar name={(r.names.get(c.practitionerId) ?? "").replace(/^\S+ /, "")} src={photos.get(c.practitionerId)} /><span className="min-w-0 flex-1"><strong className="block">{r.names.get(c.practitionerId)}</strong><span className="block text-[15px] text-soft">{c.profession ?? "Clinician"}</span><details><summary className="link min-h-11 cursor-pointer content-center text-[15px]">Stop sharing<span className="sr-only"> with {r.names.get(c.practitionerId)}</span></summary><form action={endCare}><input type="hidden" name="id" value={c.id} /><p className="text-[15px]">They will no longer see your record. Your appointments stay booked.</p><button className="btn btn-line btn-sm mt-2">Stop sharing my record</button></form></details></span></li>)}</ul>
+            {r.care.length ? <ul className="mt-3 divide-y divide-line">{r.care.map((c) => <li key={c.id} className="flex items-start gap-3 py-3"><Avatar name={(r.names.get(c.practitionerId) ?? "").replace(/^\S+ /, "")} src={photos.get(c.practitionerId)} /><span className="min-w-0 flex-1"><strong className="block">{r.names.get(c.practitionerId)}</strong><span className="block text-[15px] text-soft">{c.profession ?? "Clinician"}</span><Link href={`/account/messages?with=${c.practitionerId}`} className="link inline-flex min-h-11 items-center gap-1.5 text-[15px]"><ChatCircleDots className="size-5" aria-hidden />Send a message<span className="sr-only"> to {r.names.get(c.practitionerId)}</span></Link><details><summary className="link min-h-11 cursor-pointer content-center text-[15px]">Stop sharing<span className="sr-only"> with {r.names.get(c.practitionerId)}</span></summary><form action={endCare}><input type="hidden" name="id" value={c.id} /><p className="text-[15px]">They will no longer see your record. Your appointments stay booked.</p><button className="btn btn-line btn-sm mt-2">Stop sharing my record</button></form></details></span></li>)}</ul>
               : <div className="mt-4"><Empty>No clinician can see your record yet. When you book, you can choose to share it with your specialist.</Empty></div>}</section>
 
           <section className={box}><h2 className="text-xl">Helpful reading</h2><ul className="mt-2 [&>li:first-child>a]:border-t-0">{links.map(([t, u]) => <RowLink key={u} href={u} title={t} />)}</ul></section>

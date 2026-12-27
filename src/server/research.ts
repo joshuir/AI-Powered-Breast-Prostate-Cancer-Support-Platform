@@ -14,7 +14,7 @@ export async function papers(q: string, sort: "best" | "new"): Promise<Paper[]> 
   if (!r.ok) throw new Error(`Europe PMC replied ${r.status}`);
   type Row = { id: string; source: string; title?: string; authorString?: string; journalTitle?: string; pubYear?: string; isOpenAccess?: string; pubType?: string; citedByCount?: number };
   const j = (await r.json()) as { resultList?: { result?: Row[] } };
-  const out = (j.resultList?.result ?? []).filter((p) => p.title && /^[\w.]+$/.test(p.id)).map((p) => ({ id: p.id, title: p.title!.replace(/<[^>]+>/g, "").replace(/\.$/, ""), authors: (p.authorString ?? "").split(", ").slice(0, 3).join(", ") + ((p.authorString ?? "").split(", ").length > 3 ? " and others" : ""), journal: p.journalTitle ?? "", year: p.pubYear ?? "", url: `https://europepmc.org/article/${p.source === "MED" ? "MED" : p.source}/${p.id}`, open: p.isOpenAccess === "Y", review: /review|meta-analysis|guideline/i.test(p.pubType ?? ""), cited: p.citedByCount ?? 0 }));
+  const out = (j.resultList?.result ?? []).filter((p) => p.title && /^[\w.]+$/.test(p.id)).map((p) => ({ id: p.id, title: p.title!.replace(/<[^>]+>/g, "").replace(/\.$/, ""), authors: (p.authorString ?? "").replace(/\.$/, "").split(", ").slice(0, 3).join(", ") + ((p.authorString ?? "").replace(/\.$/, "").split(", ").length > 3 ? " and others" : ""), journal: p.journalTitle ?? "", year: p.pubYear ?? "", url: `https://europepmc.org/article/${p.source === "MED" ? "MED" : p.source}/${p.id}`, open: p.isOpenAccess === "Y", review: /review|meta-analysis|guideline/i.test(p.pubType ?? ""), cited: p.citedByCount ?? 0 }));
   if (memo.size > 200) memo.clear(); memo.set(key, { at: Date.now(), papers: out });
   return out;
 }

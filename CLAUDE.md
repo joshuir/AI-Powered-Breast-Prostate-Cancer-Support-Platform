@@ -78,7 +78,7 @@ In development, emails are saved as text files in `.dev-mail`.
 ## How the new parts work
 
 - **Research** (`/research`, `src/app/research-actions.ts`, `src/server/evidence.ts`, `src/components/research.tsx`): three tabs. *Evidence report*: guidelines, reviews of studies, randomised trials, studies from Africa and the newest papers, live from Europe PMC, with what our pages say, statistics, open trials from ClinicalTrials.gov and numbered references (copy, RIS, BibTeX, print). *Compare*: two or three cancers side by side from our pages. *Statistics*: IARC estimates
-  - What a study found is always the authors' own conclusion (`conclusionOf`), never rewritten. `signalOf` sorts conclusions into effect, no clear effect or not certain, only to show whether studies agree. The page says a computer did this
+  - What a study found is always the authors' own conclusion (`conclusionOf`), never rewritten. `signalOf` sorts conclusions into effect, no clear effect or not certain. The first sentence with a finding decides, and unclear wording gets no label. The page says a computer did this and can be wrong. Never loosen it without testing on real abstracts
   - Every word of the question must match first. If fewer than three reviews do, any one word is enough and the report says so
   - Only papers listed in PubMed. No retracted papers, preprints, comments or corrections (`SAFE`)
   - **PubMed is the backup** (`pubMed`, `toPubMed`): used for two minutes after Europe PMC fails, three requests a second at most
@@ -247,7 +247,7 @@ Not in place yet: web application firewall, backups and restore test, monitoring
 - Nine guides and 23 sources, from WHO, IARC, NCI, the American Cancer Society and journals. Radiotherapy side effects added to the treatments guide
 - Fixed: "What is cancer?" and "most common cancer in Africa" had no proper answer; questions about one treatment could be answered with a passage about another
 - Statistics and a research button on every cancer page. Privacy and how-it-works pages updated
-- 152 database tests, the full browser walk, the demo walk and the new walk (every page at 8 widths) pass
+- 158 database tests, the full browser walk, the demo walk and the new walk (every page at 8 widths) pass
 
 ### 27 December 2026: the rest of the original brief
 

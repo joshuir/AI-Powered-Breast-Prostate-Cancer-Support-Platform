@@ -52,14 +52,22 @@ export function conclusionOf(abstract: string): string {
   const parts = abstract.split(/<h4>/i).slice(1).map((p) => { const [h, ...b] = p.split(/<\/h4>/i); return [plain(h), plain(b.join(" "))] as const; });
   const c = parts.find(([h]) => /conclu/i.test(h)) ?? parts.find(([h]) => /interpretation|implication|significance/i.test(h));
   const all = sentences(c?.[1] ?? plain(abstract)), at = c ? 0 : all.findIndex((s) => /^(in conclusion|in summary|overall|our (findings|results)|these (findings|results|data)|we conclude|conclusions?:?)/i.test(s));
-  const pick = (c ? all.slice(0, 2) : at >= 0 ? all.slice(at, at + 2) : all.slice(-1)).join(" ");
+  const raw = (c ? all.slice(0, 2) : at >= 0 ? all.slice(at, at + 2) : all.slice(-1)).join(" ");
+  const pick = raw.replace(/^(conclusions?|interpretation)\s*[:.]\s*/i, "");
   const w = pick.split(" "); return w.length > 70 ? w.slice(0, 70).join(" ") + "…" : pick;
 }
-const UNSURE = /\b(insufficient|inconclusive|uncertain\w*|unclear|remains? (unknown|to be)|low[- ](certainty|quality)|very low|limited (evidence|data)|conflicting|inconsistent|mixed results|not (yet )?(established|known)|(further|more|additional|larger|future)( [\w-]+){0,4} (research|stud(y|ies)|trials?|investigations?)( [\w-]+){0,3} (is|are|needed|required|warranted)|(research|stud(y|ies)|trials?) (is|are) (still )?(needed|required|warranted)|should be interpreted with caution)\b/i;
+const UNSURE = /\b(insufficient|inconclusive|uncertain\w*|unclear|remains? (unknown|to be)|low[- ](certainty|quality)|very low|limited (evidence|data)|conflicting|inconsistent|mixed results|not (yet )?(established|known)|(further|more|additional|larger|future)( [\w-]+){0,4} (research|stud(y|ies)|trials?|investigations?)( [\w-]+){0,3} (is|are|needed|required|warranted)|(research|stud(y|ies)|trials?) (is|are) (still )?(needed|required|warranted)|should be interpreted with caution|requires? (further|more) \w+)\b/i;
 const NONE = /\b(no (statistically )?(significant |clear |meaningful |overall )?(difference|benefit|association|effect|improvement|evidence|increase|reduction)|did not (significantly )?(improve|reduce|increase|differ|affect|prolong)|(was|were|is|are) not (significantly )?(associated|different|effective|superior)|failed to (show|improve|demonstrate))\b/i;
-const EFFECT = /\b(significant\w*|associated with|improv\w+|reduc\w+|effective\w*|superior|benefi\w+|increas\w+|lower\w*|higher|protective|feasible|prolong\w+|decreas\w+)\b/i;
-/** A first sorting from the authors' words, for the reader's orientation. The page says it is automatic. */
-export function signalOf(says: string): Signal | null { return !says ? null : NONE.test(says) ? "none" : UNSURE.test(says) ? "unsure" : EFFECT.test(says) ? "effect" : null; }
+const EFFECT = /\b(significantly|(is|are|was|were|be) associated with|associated with (an? )?(lower|higher|reduced|increased|improved|better|worse|late\w*)|improv(es|ed)|reduc(es|ed)|(is|are|was|were|highly|more|be) effective|superior|benefi(ts|ted|cial)|(raises|raised|lowers|lowered|increases|increased|decreases|decreased|prolongs|prolonged|prevents|prevented)|protective|greater [\w ]{0,30}benefit)\b/i;
+/** Hopes, needs and costs are not findings: "improved awareness is needed" says nothing about what a study found. */
+const WISHES = /\bcost[- ]effective\w*|\b(needs?|needed|efforts?|aim\w*|important|essential|necessary|required|priority|call) (for|to)\b[^.;]*|\bto (help )?(improve|reduce|increase|enhance|lower|mitigate|prevent)\b[^.;,]*|\b(is|are) (needed|required|warranted) to\b[^.;]*/gi;
+const oneSentence = (t: string): Signal | null => NONE.test(t) ? "none" : UNSURE.test(t) ? "unsure" : EFFECT.test(t.replace(WISHES, " ")) ? "effect" : null;
+/**
+ * A first sorting from the authors' words, for the reader's orientation. The page says it is automatic.
+ * The first sentence that reports a finding decides, because later ones are often about side effects or next steps.
+ * Doubt anywhere turns "effect" into "unsure". When nothing is clear there is no label.
+ */
+export function signalOf(says: string): Signal | null { const all = sentences(says).map(oneSentence), first = all.find((x) => x) ?? null; return first === "effect" && all.includes("unsure") ? "unsure" : first; }
 const DESIGN: [RegExp, Kind, string][] = [[/guideline/i, "guideline", "Guideline"], [/meta-analysis/i, "review", "Meta-analysis"], [/systematic review/i, "review", "Systematic review"], [/randomi[sz]ed controlled trial/i, "trial", "Randomised trial"], [/clinical trial/i, "trial", "Clinical trial"], [/^review$/i, "study", "Review article"], [/observational|comparative|multicenter|cohort/i, "study", "Observational study"], [/case report/i, "study", "Case report"]];
 const AFRICA = /\b(africa\w*|ghana\w*|nigeria\w*|kenya\w*|uganda\w*|ethiopia\w*|tanzania\w*|malawi\w*|zambia\w*|zimbabwe\w*|rwanda\w*|senegal\w*|cameroon\w*|botswana|mozambique|egypt\w*|sudan\w*|burkina|togo\w*|benin|mali|gambia\w*|sierra leone|liberia\w*)\b/i;
 function read(r: Row): Study {
@@ -160,9 +168,9 @@ export async function trials(cancer: string | null, words: string[]): Promise<{ 
     return (await r.json()) as { totalCount?: number; studies?: CtStudy[] };
   });
   if (term && !((await ask({ pageSize: "1" })).totalCount ?? 0)) return trials(cancer, []); // nothing for those exact words: show all trials for this cancer
-  const [w, a] = await Promise.all([ask({ pageSize: "1" }), ask({ pageSize: "6", "query.locn": NEAR, sort: "LastUpdatePostDate:desc" })]), places = NEAR.split(" OR ");
-  return { world: w.totalCount ?? 0, africaTotal: a.totalCount ?? 0, url: `https://clinicaltrials.gov/search?${new URLSearchParams({ cond: c?.title ?? "Cancer", ...(term ? { term } : {}), aggFilters: "status:rec" })}`,
-    africa: (a.studies ?? []).flatMap((s) => { const p = s.protocolSection, id = p?.identificationModule?.nctId; if (!id || !/^NCT\d{8}$/.test(id)) return []; const where = [...new Set((p?.contactsLocationsModule?.locations ?? []).map((l) => l.country ?? "").filter((x) => places.includes(x)))]; return [{ id, title: p!.identificationModule!.briefTitle ?? id, phase: (p?.designModule?.phases ?? []).filter((x) => x !== "NA").map((x) => x.replace("EARLY_PHASE", "Early phase ").replace("PHASE", "Phase ")).join(" and "), status: "Looking for people", where: where.sort((x, y) => Number(y === "Ghana") - Number(x === "Ghana")).slice(0, 5), updated: p?.statusModule?.lastUpdatePostDateStruct?.date ?? "", url: `https://clinicaltrials.gov/study/${id}` }]; }) };
+  const [w, a] = await Promise.all([ask({ pageSize: "1" }), ask({ pageSize: "20", "query.locn": NEAR, sort: "LastUpdatePostDate:desc" })]), places = NEAR.split(" OR "), here = (a.studies ?? []).filter((s) => s.protocolSection?.contactsLocationsModule?.locations?.some((l) => places.includes(l.country ?? ""))); // the register also matches towns with these names
+  return { world: w.totalCount ?? 0, africaTotal: (a.totalCount ?? 0) > 20 ? a.totalCount! : here.length, url: `https://clinicaltrials.gov/search?${new URLSearchParams({ cond: c?.title ?? "Cancer", ...(term ? { term } : {}), aggFilters: "status:rec" })}`,
+    africa: here.slice(0, 6).flatMap((s) => { const p = s.protocolSection, id = p?.identificationModule?.nctId; if (!id || !/^NCT\d{8}$/.test(id)) return []; const where = [...new Set((p?.contactsLocationsModule?.locations ?? []).map((l) => l.country ?? "").filter((x) => places.includes(x)))]; return [{ id, title: p!.identificationModule!.briefTitle ?? id, phase: (p?.designModule?.phases ?? []).filter((x) => x !== "NA").map((x) => x.replace("EARLY_PHASE", "Early phase ").replace("PHASE", "Phase ")).join(" and "), status: "Looking for people", where: where.sort((x, y) => Number(y === "Ghana") - Number(x === "Ghana")).slice(0, 5), updated: p?.statusModule?.lastUpdatePostDateStruct?.date ?? "", url: `https://clinicaltrials.gov/study/${id}` }]; }) };
 }
 
 // ---------- the report ----------

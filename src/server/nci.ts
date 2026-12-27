@@ -19,7 +19,7 @@ export async function lookUp(word: string): Promise<Entry | null> {
   let v: Entry | null = null;
   const [words, drugs] = await Promise.all([get(`/glossary/v1/Terms/search/Cancer.gov/Patient/en/${e}?matchType=Begins&size=8`), get(`/drugdictionary/v1/Drugs/search?query=${e}&matchType=Begins&size=8`).catch(() => [])]);
   const a = words.find(same), d = drugs.find(same);
-  if (a?.definition?.text) v = { term: a.termName!, meaning: short(a.definition.text), url: `https://www.cancer.gov/publications/dictionaries/cancer-terms/def/${encodeURIComponent(a.prettyUrlName ?? String(a.termId))}`, kind: "word" };
+  if (a?.definition?.text) v = { term: a.termName!, meaning: short(a.definition.text), url: `https://www.cancer.gov/publications/dictionaries/cancer-terms/def/${encodeURIComponent(a.prettyUrlName ?? String(a.termId))}`, kind: /^(a|an|the) [\w\s-]{0,30}\b(drug|substance|medicine|combination)\b/i.test(a.definition.text) || d ? "drug" : "word" };
   else if (d?.definition?.text) v = { term: d.name!, meaning: short(d.definition.text), url: `https://www.cancer.gov/publications/dictionaries/cancer-drug/def/${encodeURIComponent(d.prettyUrlName ?? String(d.termId))}`, kind: "drug" };
   if (memo.size > 500) memo.clear(); memo.set(w, { at: Date.now(), v });
   return v;
